@@ -2,7 +2,7 @@
 
 Mobile-first travel gear e-commerce web application built with **PHP 8.2+**, **MySQL 8+**, **PDO**, **Composer**, and a lightweight **custom MVC** architecture (PSR-12, PSR-4).
 
-> **Current Status:** Step 6 — Inventory reservation, MySQL InnoDB row-level concurrency control, automatic expiry of unpaid reservations, and safe late-payment handling (Steps 1–5 implemented; live Razorpay TEST-mode API calls pending `rzp_test_` keys in `.env`).
+> **Current Status:** Step 7 — Admin dashboard, order management with controlled status transitions, audited inventory management, and read-only reservation/payment/webhook monitoring (Steps 1–6 implemented; live Razorpay TEST-mode API calls pending `rzp_test_` keys in `.env`).
 
 ## Directory Structure
 
@@ -11,6 +11,9 @@ trailcart/
   app/
     Controllers/
       AdminController.php
+      AdminInventoryController.php
+      AdminMonitoringController.php
+      AdminOrderController.php
       AdminProductController.php
       AuthController.php
       CartController.php
@@ -26,6 +29,8 @@ trailcart/
       StockReservation.php
       User.php
     Services/
+      AdminInventoryService.php
+      AdminOrderService.php
       AuthService.php
       CartService.php
       InventoryReservationService.php
@@ -35,6 +40,7 @@ trailcart/
       ProductService.php
       RazorpayGateway.php
     Repositories/
+      AdminMonitoringRepository.php
       CartRepository.php
       OrderRepository.php
       PaymentRepository.php
@@ -62,6 +68,7 @@ trailcart/
       002_create_auth_rate_limits.sql
       003_add_checkout_snapshot_columns.sql
       004_update_reservations_and_order_statuses.sql
+      005_create_admin_audit_logs.sql
     seeds/
       001_seed_initial_data.sql
   public/
@@ -83,11 +90,20 @@ trailcart/
       layouts/main.php
       auth/login.php
       auth/register.php
-      admin/dashboard.php
-      admin/products/
-        index.php
-        create.php
-        edit.php
+      admin/
+        _nav.php
+        dashboard.php
+        inventory/index.php
+        inventory/show.php
+        orders/index.php
+        orders/show.php
+        payments/index.php
+        products/
+          index.php
+          create.php
+          edit.php
+        reservations/index.php
+        webhooks/index.php
       cart/index.php
       checkout/index.php
       orders/show.php
@@ -109,6 +125,7 @@ trailcart/
     STEP4_VALIDATION.md
     STEP5_VALIDATION.md
     STEP6_VALIDATION.md
+    STEP7_VALIDATION.md
   .env.example
   .gitignore
   composer.json
@@ -498,3 +515,29 @@ When a verified successful payment arrives after a reservation expires:
 1. Lock order, reservation, and variant rows (ascending ID order).
 2. If sufficient unreserved stock exists for **every** line item, safely reacquire and deduct physical stock, mark reservations `confirmed`, and confirm the order.
 3. Otherwise, **never** decrement stock below zero or steal another customer's active hold: preserve the captured payment (`payments.status = 'captured'`, `signature_verified = 1`), set `orders.payment_status = 'paid'`, and set `orders.order_status = 'manual_resolution'` for manual fulfillment or refund.
+
+## Admin Order Management & Monitoring (Step 7)
+
+### Database Migration (`005_create_admin_audit_logs.sql`)
+- `inventory_adjustments` — records `variant_id`, `admin_user_id`, `old_quantity`, `new_quantity`, `reason`, and `created_at`.
+- `order_status_history` — records `order_id`, `changed_by_user_id`, `old_status`, `new_status`, `note`, and `created_at`.
+
+### Admin Routes
+Every route below enforces `AuthMiddleware` + `AdminMiddleware` (guests → `302 /login`, customers → `403`). Every `POST` route also enforces `CsrfMiddleware` (`419`).
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/admin` | Operational dashboard with 3 aggregate SQL queries (orders, payments, reservations) |
+| `GET` | `/admin/orders` | Paginated order list with filters (`order_number`, `order_status`, `payment_status`, `date_from`, `date_to`) |
+| `GET` | `/admin/orders/{id}` | Order detail with read-only historical item snapshots, delivery snapshot, payments, reservations & status audit log |
+| `POST` | `/admin/orders/{id}/status` | Controlled workflow transition (logged in `order_status_history`; never edits `payment_status`) |
+| `GET` | `/admin/inventory` | All variants showing physical, reserved & MySQL-computed available stock |
+| `GET` | `/admin/inventory/{variantId}` | Variant detail with reservation history & adjustment audit log |
+| `POST` | `/admin/inventory/{variantId}/adjust` | Locked physical stock adjustment (`>= reserved_quantity`), audited in `inventory_adjustments` |
+| `GET` | `/admin/reservations` | Read-only reservation monitor filtered by `active`, `confirmed`, `released`, `expired` |
+| `GET` | `/admin/payments` | Read-only payment monitor filtered by status (no secrets, no manual paid button) |
+| `GET` | `/admin/webhooks` | Read-only webhook monitor filtered by status & `event_type` (no secrets, no unsafe replay) |
+
+### Controlled Transitions & Security Restrictions
+- Permitted admin transitions: `pending → cancelled` (releases active reservations atomically), `confirmed → processing | cancelled`, `processing → shipped | cancelled`, `shipped → delivered`, `manual_resolution → cancelled`.
+- Admins **cannot** manually mark payments `paid`, bypass signature verification, confirm unpaid orders, edit historical `order_items` snapshots, edit `reserved_quantity`, or replay unsigned webhook payloads.
