@@ -15,7 +15,7 @@ VALUES
         'Weather-resistant ergonomic trekking backpack with ventilated back panel, rain cover, and hydration sleeve.',
         'Backpacks',
         3499.00,
-        NULL,
+        '/assets/images/trekking-backpack.svg',
         1
     ),
     (
@@ -24,7 +24,7 @@ VALUES
         'USB-rechargeable collapsible LED lantern with dimming modes and hanging carabiner for camp and trail use.',
         'Lighting',
         1299.00,
-        NULL,
+        '/assets/images/portable-camping-lantern.svg',
         1
     ),
     (
@@ -33,7 +33,7 @@ VALUES
         'Double-wall vacuum-insulated stainless steel bottle engineered to keep drinks cold for 24 hours or hot for 12 hours.',
         'Hydration',
         899.00,
-        NULL,
+        '/assets/images/insulated-travel-bottle.svg',
         1
     )
 ON DUPLICATE KEY UPDATE
@@ -41,6 +41,7 @@ ON DUPLICATE KEY UPDATE
     `description` = VALUES(`description`),
     `category` = VALUES(`category`),
     `base_price` = VALUES(`base_price`),
+    `image` = VALUES(`image`),
     `is_active` = VALUES(`is_active`);
 
 -- ---------------------------------------------------------------------------

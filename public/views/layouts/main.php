@@ -49,21 +49,23 @@ $flashError = Session::getFlash('error');
                 <span class="font-display text-lg font-bold tracking-tight text-[#1f3a2e]">TrailCart</span>
             </a>
 
-            <nav aria-label="Primary navigation" class="flex items-center gap-2 sm:gap-3">
+            <nav aria-label="Primary navigation" class="flex items-center gap-1.5 sm:gap-3">
+                <a href="/" class="rounded-lg px-2.5 sm:px-3 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#e8e3d9] transition">Home</a>
+                <a href="/products" class="rounded-lg px-2.5 sm:px-3 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#e8e3d9] transition">Products</a>
                 <?php if ($currentUser !== null): ?>
                     <?php if (is_admin()): ?>
-                        <a href="/admin" class="rounded-lg px-3 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#e8e3d9] transition">Admin</a>
+                        <a href="/admin" class="rounded-lg px-2.5 sm:px-3 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#e8e3d9] transition">Admin</a>
                     <?php endif; ?>
-                    <span class="hidden sm:inline text-sm text-[#4a524d]"><?= e($currentUser['name']) ?></span>
+                    <span class="hidden md:inline text-sm text-[#4a524d]"><?= e($currentUser['name']) ?></span>
                     <form method="POST" action="/logout" class="inline">
                         <?= csrf_field() ?>
-                        <button type="submit" class="rounded-lg border border-[#1f3a2e] px-3.5 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#1f3a2e] hover:text-white transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2e5241]">
+                        <button type="submit" class="rounded-lg border border-[#1f3a2e] px-3 sm:px-3.5 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#1f3a2e] hover:text-white transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2e5241]">
                             Sign Out
                         </button>
                     </form>
                 <?php else: ?>
-                    <a href="/login" class="rounded-lg px-3.5 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#e8e3d9] transition">Sign In</a>
-                    <a href="/register" class="rounded-lg bg-[#1f3a2e] px-4 py-2 text-sm font-medium text-white hover:bg-[#2e5241] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2e5241]">Create Account</a>
+                    <a href="/login" class="rounded-lg px-2.5 sm:px-3.5 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#e8e3d9] transition">Sign In</a>
+                    <a href="/register" class="rounded-lg bg-[#1f3a2e] px-3 sm:px-4 py-2 text-sm font-medium text-white hover:bg-[#2e5241] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2e5241]">Create Account</a>
                 <?php endif; ?>
             </nav>
         </div>
@@ -97,5 +99,6 @@ $flashError = Session::getFlash('error');
     </footer>
 
     <script src="/assets/js/auth.js" defer></script>
+    <script src="/assets/js/products.js" defer></script>
 </body>
 </html>
