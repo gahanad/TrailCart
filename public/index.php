@@ -62,10 +62,12 @@ header('Referrer-Policy: strict-origin-when-cross-origin');
 header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
 header(
     "Content-Security-Policy: default-src 'self'; "
-    . "script-src 'self' https://cdn.tailwindcss.com 'unsafe-inline'; "
+    . "script-src 'self' https://cdn.tailwindcss.com https://checkout.razorpay.com 'unsafe-inline'; "
     . "style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; "
     . "font-src 'self' https://fonts.gstatic.com; "
     . "img-src 'self' data: https:; "
+    . "frame-src https://api.razorpay.com https://checkout.razorpay.com; "
+    . "connect-src 'self' https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com; "
     . "form-action 'self'; "
     . "frame-ancestors 'none'; "
     . "base-uri 'self'"

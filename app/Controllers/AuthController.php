@@ -100,6 +100,20 @@ class AuthController extends Controller
         }
 
         Session::flash('success', 'Signed in successfully.');
+        $intended = Session::get('intended_url');
+        Session::remove('intended_url');
+
+        if (
+            is_string($intended)
+            && str_starts_with($intended, '/')
+            && !str_starts_with($intended, '//')
+            && $intended !== '/login'
+            && $intended !== '/register'
+        ) {
+            $this->redirect($intended);
+            return;
+        }
+
         $target = ($result['role'] ?? User::ROLE_CUSTOMER) === User::ROLE_ADMIN ? '/admin' : '/';
         $this->redirect($target);
     }

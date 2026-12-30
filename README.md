@@ -2,7 +2,7 @@
 
 Mobile-first travel gear e-commerce web application built with **PHP 8.2+**, **MySQL 8+**, **PDO**, **Composer**, and a lightweight **custom MVC** architecture (PSR-12, PSR-4).
 
-> **Current Status:** Step 4 — Shopping cart with guest session persistence, authenticated MySQL persistence, login merge, CSRF-protected JSON APIs, and safe DOM rendering (Steps 1–3 completed and validated).
+> **Current Status:** Step 5 — Checkout, order snapshots, Razorpay TEST mode API integration, HMAC-SHA256 payment verification, and idempotent webhook handling (Steps 1–4 completed and validated; live TEST-mode Razorpay API calls pending your `rzp_test_` keys in `.env`).
 
 ## Directory Structure
 
@@ -14,7 +14,9 @@ trailcart/
       AdminProductController.php
       AuthController.php
       CartController.php
+      CheckoutController.php
       HomeController.php
+      PaymentController.php
       ProductController.php
     Models/
       Cart.php
@@ -25,9 +27,15 @@ trailcart/
     Services/
       AuthService.php
       CartService.php
+      OrderService.php
+      PaymentGatewayInterface.php
+      PaymentService.php
       ProductService.php
+      RazorpayGateway.php
     Repositories/
       CartRepository.php
+      OrderRepository.php
+      PaymentRepository.php
       ProductRepository.php
     Middleware/
       AdminMiddleware.php
@@ -44,10 +52,12 @@ trailcart/
   config/
     app.php
     database.php
+    razorpay.php
   database/
     migrations/
       001_create_initial_schema.sql
       002_create_auth_rate_limits.sql
+      003_add_checkout_snapshot_columns.sql
     seeds/
       001_seed_initial_data.sql
   public/
@@ -58,6 +68,7 @@ trailcart/
       js/
         auth.js
         cart.js
+        checkout.js
         products.js
       images/
         insulated-travel-bottle.svg
@@ -74,6 +85,8 @@ trailcart/
         create.php
         edit.php
       cart/index.php
+      checkout/index.php
+      orders/show.php
       products/index.php
       products/show.php
       home.php
@@ -89,6 +102,7 @@ trailcart/
     STEP2_VALIDATION.md
     STEP3_VALIDATION.md
     STEP4_VALIDATION.md
+    STEP5_VALIDATION.md
   .env.example
   .gitignore
   composer.json
@@ -385,3 +399,55 @@ cd d:\GAHANA\Projects\E-commerce_website_Gaamie\trailcart
 C:\xampp\php\php.exe -S localhost:8000 -t public public/index.php
 ```
 Visit `http://localhost:8000/products`, open any product, pick a variant and quantity, click **Add to Cart**, then visit `http://localhost:8000/cart` to test quantity updates, item removal, page refresh persistence, and Clear Cart.
+
+## Checkout & Razorpay TEST Mode Integration (Step 5)
+
+### Database Migration
+Run `database/migrations/003_add_checkout_snapshot_columns.sql` to add:
+- Delivery address snapshot columns to `orders` (`shipping_name`, `shipping_phone`, `shipping_address_line`, `shipping_city`, `shipping_state`, `shipping_postal_code`).
+- `variant_name` snapshot column to `order_items`.
+
+All Step 1 tables (`orders`, `order_items`, `payments`, `webhook_events`) are reused without duplication.
+
+### Environment Variables (`.env`)
+```env
+RAZORPAY_KEY_ID=rzp_test_...
+RAZORPAY_KEY_SECRET=...
+RAZORPAY_WEBHOOK_SECRET=...
+```
+- **Only `rzp_test_` keys are accepted.** `RazorpayGateway` strictly rejects `rzp_live_` keys.
+- Only `RAZORPAY_KEY_ID` is ever sent to the browser. `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` stay strictly server-side and are never logged.
+
+### Composer / SDK Note
+An attempt to install `razorpay/razorpay` (2.9.4) via Composer failed on this Windows environment because PHP's `zip` extension is disabled and `w64devkit/unzip.EXE` cannot extract a symlink inside the 2.9.4 archive (`CLAUDE.md -> AGENTS.md`). TrailCart therefore uses a clean, zero-dependency `RazorpayGateway` implementing `PaymentGatewayInterface` directly against the official Razorpay REST API v1 (`https://api.razorpay.com/v1/`) with PHP `curl`, strict TLS verification, timeouts, and official HMAC-SHA256 verification.
+
+### Routes
+
+| Method | Path | Middleware | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/checkout` | `AuthMiddleware` | Checkout page (guests redirect to `/login`, preserving intended URL) |
+| `POST` | `/api/checkout/orders` | `AuthMiddleware`, `CsrfMiddleware` | Validate shipping & cart, create pending order + snapshots, create/reuse Razorpay order |
+| `POST` | `/api/payments/orders/{orderNumber}/razorpay` | `AuthMiddleware`, `CsrfMiddleware` | Reuse/create Razorpay order for unpaid order retry |
+| `POST` | `/api/payments/verify` | `AuthMiddleware`, `CsrfMiddleware` | Verify HMAC-SHA256 signature & fetch payment status from Razorpay |
+| `POST` | `/api/payments/failed` | `AuthMiddleware`, `CsrfMiddleware` | Record client-reported payment failure/cancellation (never marks paid) |
+| `GET` | `/orders/{orderNumber}` | `AuthMiddleware` | Order confirmation & status page (owner or admin only) |
+| `POST` | `/api/webhooks/razorpay` | *(Webhook signature — no CSRF)* | Idempotent raw-body HMAC-SHA256 webhook handler |
+
+### Payment Signature Verification
+- **Checkout callback:** `HMAC-SHA256(razorpay_order_id + "|" + razorpay_payment_id, RAZORPAY_KEY_SECRET)` compared with `hash_equals()`.
+- Before marking an order `paid`/`confirmed`, `PaymentService` confirms:
+  1. The `razorpay_order_id` matches this TrailCart order's payment row.
+  2. The `razorpay_payment_id` is not associated with any other TrailCart order (`UNIQUE(gateway, gateway_payment_id)` + pre-check).
+  3. Server-side `GET /v1/payments/{id}` confirms matching `order_id`, exact paise `amount`, `currency === 'INR'`, and `status === 'captured'`.
+- On verified `captured` payment, the user's DB cart is cleared. Stock is **not** reserved or decremented in Step 5.
+
+### Webhook Setup & Local Testing
+1. Configure a TEST-mode webhook in the Razorpay Dashboard pointing to `<your-https-tunnel>/api/webhooks/razorpay` (e.g., via `ngrok` or Cloudflare Tunnel during local testing).
+2. Enable events: `payment.authorized`, `payment.captured`, `payment.failed`, `order.paid`.
+3. Copy the webhook signing secret into `RAZORPAY_WEBHOOK_SECRET` in `trailcart/.env`.
+4. `PaymentService::handleWebhook()` verifies `X-Razorpay-Signature` against the exact raw request body, persists `(gateway, event_id)` in `webhook_events` (`UNIQUE`), ignores duplicate deliveries safely, and never downgrades an already-`paid` order.
+
+### Security Considerations
+- Never trust browser-supplied prices, totals, payment status, or order ownership.
+- `AuthMiddleware` + `AuthController` validate intended redirect paths (internal `/...` only, rejecting `//...`) to prevent open redirects.
+- CSP allows `https://checkout.razorpay.com`, `https://api.razorpay.com`, and `https://lumberjack.razorpay.com` for Razorpay Checkout modal & requests.
