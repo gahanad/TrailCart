@@ -116,6 +116,27 @@ class OrderRepository
     }
 
     /**
+     * @return array<string, mixed>|null
+     */
+    public function lockByIdForUpdate(int $orderId): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id, user_id, order_number, subtotal, total_amount, currency,
+                    shipping_name, shipping_phone, shipping_address_line,
+                    shipping_city, shipping_state, shipping_postal_code,
+                    payment_status, order_status, created_at, updated_at
+             FROM orders
+             WHERE id = :id
+             LIMIT 1
+             FOR UPDATE'
+        );
+        $stmt->execute(['id' => $orderId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return is_array($row) ? $row : null;
+    }
+
+    /**
      * @return list<array<string, mixed>>
      */
     public function getOrderItems(int $orderId): array
