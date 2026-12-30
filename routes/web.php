@@ -6,7 +6,9 @@ use TrailCart\Controllers\AdminController;
 use TrailCart\Controllers\AdminProductController;
 use TrailCart\Controllers\AuthController;
 use TrailCart\Controllers\CartController;
+use TrailCart\Controllers\CheckoutController;
 use TrailCart\Controllers\HomeController;
+use TrailCart\Controllers\PaymentController;
 use TrailCart\Controllers\ProductController;
 use TrailCart\Core\Router;
 use TrailCart\Middleware\AdminMiddleware;
@@ -27,6 +29,20 @@ $router->post('/api/cart/items', [CartController::class, 'addItem'], [CsrfMiddle
 $router->patch('/api/cart/items/{variantId}', [CartController::class, 'updateItem'], [CsrfMiddleware::class]);
 $router->delete('/api/cart/items/{variantId}', [CartController::class, 'removeItem'], [CsrfMiddleware::class]);
 $router->delete('/api/cart', [CartController::class, 'clear'], [CsrfMiddleware::class]);
+
+// Checkout & Razorpay TEST mode payment routes (authenticated + CSRF)
+$authOnly = [AuthMiddleware::class];
+$authPost = [AuthMiddleware::class, CsrfMiddleware::class];
+
+$router->get('/checkout', [CheckoutController::class, 'index'], $authOnly);
+$router->post('/api/checkout/orders', [CheckoutController::class, 'placeOrder'], $authPost);
+$router->post('/api/payments/orders/{orderNumber}/razorpay', [PaymentController::class, 'createRazorpayOrder'], $authPost);
+$router->post('/api/payments/verify', [PaymentController::class, 'verify'], $authPost);
+$router->post('/api/payments/failed', [PaymentController::class, 'markFailed'], $authPost);
+$router->get('/orders/{orderNumber}', [CheckoutController::class, 'showOrder'], $authOnly);
+
+// Razorpay webhook endpoint (authenticated via HMAC-SHA256 webhook signature, NOT CSRF)
+$router->post('/api/webhooks/razorpay', [PaymentController::class, 'webhook']);
 
 // Authentication routes
 $router->get('/register', [AuthController::class, 'showRegister']);

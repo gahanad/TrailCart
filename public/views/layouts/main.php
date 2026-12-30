@@ -115,5 +115,6 @@ $flashError = Session::getFlash('error');
     <script src="/assets/js/auth.js" defer></script>
     <script src="/assets/js/products.js" defer></script>
     <script src="/assets/js/cart.js" defer></script>
+    <script src="/assets/js/checkout.js" defer></script>
 </body>
 </html>

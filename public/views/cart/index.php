@@ -206,8 +206,14 @@ $isGuest = !auth_check();
 
             <div class="mt-6 space-y-3">
                 <a
+                    href="/checkout"
+                    class="inline-flex w-full items-center justify-center rounded-xl bg-[#c47d3b] px-5 py-3 text-sm font-semibold text-white hover:bg-[#b06d2e] transition"
+                >
+                    Proceed to Checkout
+                </a>
+                <a
                     href="/products"
-                    class="inline-flex w-full items-center justify-center rounded-xl bg-[#1f3a2e] px-5 py-3 text-sm font-semibold text-white hover:bg-[#2e5241] transition"
+                    class="inline-flex w-full items-center justify-center rounded-xl border border-[#1f3a2e] px-5 py-3 text-sm font-semibold text-[#1f3a2e] hover:bg-[#e8e3d9] transition"
                 >
                     Continue Shopping
                 </a>
