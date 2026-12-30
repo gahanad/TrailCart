@@ -135,7 +135,15 @@ class Session
         return session_id();
     }
 
-    public static function isHttps(): bool
+    /**
+     * Detects whether the effective client connection is HTTPS.
+     *
+     * Honours X-Forwarded-Proto ONLY when REMOTE_ADDR matches an explicitly
+     * configured trusted proxy IP or CIDR range (TRUSTED_PROXIES).
+     *
+     * @param list<string>|null $trustedProxies
+     */
+    public static function isHttps(?array $trustedProxies = null): bool
     {
         $https = $_SERVER['HTTPS'] ?? '';
 
@@ -143,7 +151,88 @@ class Session
             return true;
         }
 
-        return (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443;
+        if ((int) ($_SERVER['SERVER_PORT'] ?? 0) === 443) {
+            return true;
+        }
+
+        if ($trustedProxies === null) {
+            $trustedProxies = Env::list('TRUSTED_PROXIES');
+        }
+
+        if ($trustedProxies === []) {
+            return false;
+        }
+
+        $remoteAddr = trim((string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+        if ($remoteAddr === '' || !self::isTrustedProxy($remoteAddr, $trustedProxies)) {
+            return false;
+        }
+
+        $forwardedProto = trim((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''));
+        if ($forwardedProto === '') {
+            return false;
+        }
+
+        // Take the left-most client-facing protocol when proxies append values.
+        $primaryProto = strtolower(trim(explode(',', $forwardedProto)[0]));
+
+        return $primaryProto === 'https';
+    }
+
+    /**
+     * @param list<string> $trustedProxies
+     */
+    private static function isTrustedProxy(string $ip, array $trustedProxies): bool
+    {
+        $ipBin = @inet_pton($ip);
+        if ($ipBin === false) {
+            return false;
+        }
+
+        foreach ($trustedProxies as $entry) {
+            $candidate = trim($entry);
+            if ($candidate === '') {
+                continue;
+            }
+
+            if (!str_contains($candidate, '/')) {
+                $candidateBin = @inet_pton($candidate);
+                if ($candidateBin !== false && $candidateBin === $ipBin) {
+                    return true;
+                }
+                continue;
+            }
+
+            [$subnet, $prefixLenRaw] = explode('/', $candidate, 2);
+            $subnetBin = @inet_pton(trim($subnet));
+            if ($subnetBin === false || strlen($subnetBin) !== strlen($ipBin) || !ctype_digit(trim($prefixLenRaw))) {
+                continue;
+            }
+
+            $maxBits = strlen($ipBin) * 8;
+            $prefixLen = (int) trim($prefixLenRaw);
+            if ($prefixLen < 0 || $prefixLen > $maxBits) {
+                continue;
+            }
+
+            $fullBytes = intdiv($prefixLen, 8);
+            $remainingBits = $prefixLen % 8;
+
+            if ($fullBytes > 0 && substr($ipBin, 0, $fullBytes) !== substr($subnetBin, 0, $fullBytes)) {
+                continue;
+            }
+
+            if ($remainingBits > 0) {
+                $mask = (0xFF << (8 - $remainingBits)) & 0xFF;
+                if ((ord($ipBin[$fullBytes]) & $mask) !== (ord($subnetBin[$fullBytes]) & $mask)) {
+                    continue;
+                }
+            }
+
+            return true;
+        }
+
+        return false;
     }
 
     private static function enforceIdleTimeout(): void

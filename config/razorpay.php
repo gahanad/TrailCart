@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use TrailCart\Core\Env;
+
 return (static function (): array {
-    $keyId = trim((string) ($_ENV['RAZORPAY_KEY_ID'] ?? $_SERVER['RAZORPAY_KEY_ID'] ?? ''));
-    $keySecret = trim((string) ($_ENV['RAZORPAY_KEY_SECRET'] ?? $_SERVER['RAZORPAY_KEY_SECRET'] ?? ''));
-    $webhookSecret = trim((string) ($_ENV['RAZORPAY_WEBHOOK_SECRET'] ?? $_SERVER['RAZORPAY_WEBHOOK_SECRET'] ?? ''));
+    $keyId = trim((string) (Env::get('RAZORPAY_KEY_ID', '') ?? ''));
+    $keySecret = trim((string) (Env::get('RAZORPAY_KEY_SECRET', '') ?? ''));
+    $webhookSecret = trim((string) (Env::get('RAZORPAY_WEBHOOK_SECRET', '') ?? ''));
 
     return [
         'key_id' => $keyId,

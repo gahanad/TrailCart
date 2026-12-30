@@ -2,16 +2,19 @@
 
 declare(strict_types=1);
 
+use TrailCart\Core\Env;
+
 return (static function (): array {
-    $env = $_ENV['APP_ENV'] ?? $_SERVER['APP_ENV'] ?? 'production';
-    $debugRaw = $_ENV['APP_DEBUG'] ?? $_SERVER['APP_DEBUG'] ?? 'false';
-    $url = $_ENV['APP_URL'] ?? $_SERVER['APP_URL'] ?? 'http://localhost';
+    $env = Env::get('APP_ENV', 'production') ?? 'production';
+    $url = Env::get('APP_URL', 'http://localhost') ?? 'http://localhost';
 
     return [
         'name' => 'TrailCart',
-        'env' => (string) $env,
-        'debug' => filter_var($debugRaw, FILTER_VALIDATE_BOOLEAN),
-        'url' => rtrim((string) $url, '/'),
+        'env' => $env,
+        'debug' => Env::bool('APP_DEBUG', false),
+        'url' => rtrim($url, '/'),
+        'force_https' => Env::bool('FORCE_HTTPS', false),
+        'trusted_proxies' => Env::list('TRUSTED_PROXIES'),
         'timezone' => 'Asia/Kolkata',
         'currency' => 'INR',
     ];
