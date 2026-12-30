@@ -12,7 +12,10 @@
     "autoload": {
         "psr-4": {
             "TrailCart\\": "app/"
-        }
+        },
+        "files": [
+            "app/Helpers/auth.php"
+        ]
     },
     "config": {
         "optimize-autoloader": true,

@@ -15,8 +15,9 @@ Options -Indexes -MultiViews
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Block direct access to dot-prefixed segments
+    # Block direct access to dot-prefixed segments and view templates
     RewriteRule (^|/)\. - [F,L]
+    RewriteRule ^views(/|$) - [F,L]
 
     # Serve existing files and directories directly
     RewriteCond %{REQUEST_FILENAME} -f [OR]

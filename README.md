@@ -2,7 +2,7 @@
 
 Mobile-first travel gear e-commerce web application built with **PHP 8.2+**, **MySQL 8+**, **PDO**, **Composer**, and a lightweight **custom MVC** architecture (PSR-12, PSR-4).
 
-> **Current Status:** Step 1 — Project foundation, database schema, initial seed data, and minimal working homepage.
+> **Current Status:** Step 2 — Authentication, authorization, CSRF protection, session security, login rate limiting, and responsive Tailwind auth views (Step 1 foundation completed and validated).
 
 ## Directory Structure
 
@@ -10,22 +10,33 @@ Mobile-first travel gear e-commerce web application built with **PHP 8.2+**, **M
 trailcart/
   app/
     Controllers/
+      AdminController.php
+      AuthController.php
       HomeController.php
     Models/
+      User.php
     Services/
+      AuthService.php
     Repositories/
     Middleware/
+      AdminMiddleware.php
+      AuthMiddleware.php
+      CsrfMiddleware.php
     Core/
       Controller.php
+      Csrf.php
       Database.php
       Router.php
+      Session.php
     Helpers/
+      auth.php
   config/
     app.php
     database.php
   database/
     migrations/
       001_create_initial_schema.sql
+      002_create_auth_rate_limits.sql
     seeds/
       001_seed_initial_data.sql
   public/
@@ -34,14 +45,24 @@ trailcart/
     assets/
       css/
       js/
+        auth.js
       images/
+    views/
+      layouts/main.php
+      auth/login.php
+      auth/register.php
+      admin/dashboard.php
+      home.php
   routes/
     web.php
+  scripts/
+    create_admin.php
   storage/
     logs/
     cache/
   tests/
     STEP1_VALIDATION.md
+    STEP2_VALIDATION.md
   .env.example
   .gitignore
   composer.json
@@ -121,10 +142,15 @@ Enforced by `INT UNSIGNED` columns plus `CHECK (reserved_quantity <= stock_quant
    ```bash
    cp .env.example .env
    ```
-3. **Run migration and seed:**
+3. **Run migrations and seed:**
    ```bash
    mysql -u root -p < database/migrations/001_create_initial_schema.sql
+   mysql -u root -p < database/migrations/002_create_auth_rate_limits.sql
    mysql -u root -p < database/seeds/001_seed_initial_data.sql
+   ```
+4. **Create an administrator account (CLI only):**
+   ```bash
+   php scripts/create_admin.php
    ```
 4. **Serve locally (PHP built-in server):**
    ```bash
@@ -151,3 +177,60 @@ Enforced by `INT UNSIGNED` columns plus `CHECK (reserved_quantity <= stock_quant
 - Never commit `vendor/`, credentials, or Razorpay secrets.
 - `config/database.php` enables `PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION`, disables `PDO::ATTR_EMULATE_PREPARES`, and enforces `utf8mb4`.
 - Seed scripts intentionally create **no** admin user or hardcoded password.
+
+## Authentication & Authorization (Step 2)
+
+### Routes
+
+| Method | Path | Middleware | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/` | — | TrailCart homepage |
+| `GET` | `/register` | — | Customer registration form |
+| `POST` | `/register` | `CsrfMiddleware` | Create customer account (always assigns `role = 'customer'`) |
+| `GET` | `/login` | — | Sign-in form |
+| `POST` | `/login` | `CsrfMiddleware` | Authenticate user, regenerate session ID, enforce rate limit |
+| `POST` | `/logout` | `CsrfMiddleware` | Destroy session, expire cookie, redirect to `/` (`GET /logout` is rejected) |
+| `GET` | `/admin` | `AuthMiddleware`, `AdminMiddleware` | Admin dashboard (`302` to `/login` for guests, `403` for customers, `200` for admins) |
+
+### Architecture
+
+- **Controller layer:** `AuthController`, `AdminController`, and `HomeController` stay thin, delegating validation and credential logic to services.
+- **Service layer:** `AuthService` owns registration rules, password hashing/verification, timing-safe dummy checks, rate limiting, and session updates.
+- **Model / data layer:** `User` executes all user queries via PDO prepared statements.
+- **Views:** Server-rendered PHP templates in `public/views/` with a `TRAILCART_VIEW` constant guard and Apache `RewriteRule ^views(/|$) - [F,L]` blocking direct HTTP access.
+
+### Registration Flow
+- Fields: full name (`2–100` chars), valid unique email, password (`>= 8` chars), confirm password.
+- Hashes passwords with `password_hash($password, PASSWORD_DEFAULT)`.
+- Strictly assigns `role = 'customer'` server-side (browser-submitted roles are ignored).
+- Escapes all rendered values with `e()` (`htmlspecialchars(..., ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')`).
+
+### Login Flow & Rate Limiting
+- Normalizes email (`strtolower(trim(...))`), looks up user with a prepared statement, verifies password with `password_verify()`, and confirms `is_active = 1`.
+- Performs a dummy `password_verify()` when an email does not exist to reduce timing-based account enumeration.
+- Returns identical generic errors (`Invalid email or password.`) for unknown emails, wrong passwords, and inactive accounts.
+- Tracks attempts in `login_attempts` (indexed by `(email, ip_address, successful, attempted_at)`):
+  - Maximum **5 failed attempts** within **15 minutes** per `(email, ip_address)`.
+  - Further attempts return HTTP `429` with a generic lockout message.
+  - Successful authentication deletes prior failed attempts for that `(email, ip_address)` and logs a `successful = 1` row.
+
+### Session Management
+- Managed by `app/Core/Session.php`:
+  - Cookie name: `trailcart_session`.
+  - `session.use_strict_mode = 1`, `session.use_only_cookies = 1`, `HttpOnly`, `SameSite=Lax`.
+  - `Secure` flag enabled automatically over HTTPS (port 443 / `HTTPS` server flag).
+  - 2-hour idle timeout (`7200` seconds).
+  - Calls `session_regenerate_id(true)` and rotates CSRF token upon login.
+  - Stores only `id`, `name`, `email`, and `role` in `$_SESSION['user']` (never passwords).
+
+### CSRF Protection
+- `app/Core/Csrf.php` generates 32-byte tokens via `random_bytes()` and validates with `hash_equals()`.
+- `CsrfMiddleware` protects `POST /register`, `POST /login`, and `POST /logout`, returning HTTP `419` when a token is missing or invalid.
+- Future payment webhook endpoints will use gateway signature verification rather than CSRF middleware.
+
+### Admin Account Creation (CLI Only)
+- No public admin registration route exists.
+- Run `php scripts/create_admin.php` from a terminal; it checks `PHP_SAPI === 'cli'` (returns HTTP `403` otherwise), prompts for name, email, and masked password (PowerShell `Read-Host -AsSecureString` on Windows, `stty -echo` on Unix), hashes with `password_hash()`, rejects duplicates, and inserts `role = 'admin'`.
+
+### Security Headers
+Sent from `public/index.php`: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and `Content-Security-Policy` (with `X-Powered-By` removed).
