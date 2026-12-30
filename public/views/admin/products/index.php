@@ -11,8 +11,10 @@ use TrailCart\Models\Product;
 
 /** @var list<Product> $products */
 $productList = isset($products) && is_array($products) ? $products : [];
+$activeAdminTab = 'products';
 ?>
-<section class="mx-auto max-w-6xl px-4 sm:px-6 py-10 sm:py-14">
+<section class="mx-auto max-w-6xl px-4 sm:px-6 py-10 sm:py-12">
+    <?php require dirname(__DIR__) . '/_nav.php'; ?>
     <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 border-b border-[#ddd7cb] pb-6">
         <div>
             <p class="text-xs font-semibold uppercase tracking-[0.22em] text-[#c47d3b]">Admin Catalogue</p>
