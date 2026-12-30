@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use TrailCart\Controllers\AdminController;
+use TrailCart\Controllers\AdminProductController;
 use TrailCart\Controllers\AuthController;
 use TrailCart\Controllers\HomeController;
+use TrailCart\Controllers\ProductController;
 use TrailCart\Core\Router;
 use TrailCart\Middleware\AdminMiddleware;
 use TrailCart\Middleware\AuthMiddleware;
@@ -12,6 +14,10 @@ use TrailCart\Middleware\CsrfMiddleware;
 
 /** @var Router $router */
 $router->get('/', [HomeController::class, 'index']);
+
+// Public product catalogue routes
+$router->get('/products', [ProductController::class, 'index']);
+$router->get('/products/{slug}', [ProductController::class, 'show']);
 
 // Authentication routes
 $router->get('/register', [AuthController::class, 'showRegister']);
@@ -23,4 +29,14 @@ $router->post('/login', [AuthController::class, 'login'], [CsrfMiddleware::class
 $router->post('/logout', [AuthController::class, 'logout'], [CsrfMiddleware::class]);
 
 // Protected admin routes (guests -> /login, customers -> 403, admins -> 200)
-$router->get('/admin', [AdminController::class, 'index'], [AuthMiddleware::class, AdminMiddleware::class]);
+$adminAuth = [AuthMiddleware::class, AdminMiddleware::class];
+$adminPost = [AuthMiddleware::class, AdminMiddleware::class, CsrfMiddleware::class];
+
+$router->get('/admin', [AdminController::class, 'index'], $adminAuth);
+
+$router->get('/admin/products', [AdminProductController::class, 'index'], $adminAuth);
+$router->get('/admin/products/create', [AdminProductController::class, 'create'], $adminAuth);
+$router->post('/admin/products', [AdminProductController::class, 'store'], $adminPost);
+$router->get('/admin/products/{id}/edit', [AdminProductController::class, 'edit'], $adminAuth);
+$router->post('/admin/products/{id}/update', [AdminProductController::class, 'update'], $adminPost);
+$router->post('/admin/products/{id}/delete', [AdminProductController::class, 'delete'], $adminPost);

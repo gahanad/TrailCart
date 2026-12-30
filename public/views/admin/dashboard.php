@@ -36,6 +36,7 @@ $adminUser = is_array($user ?? null) ? $user : auth_user();
         </dl>
 
         <div class="mt-8 flex flex-wrap items-center gap-3">
+            <a href="/admin/products" class="inline-flex items-center justify-center rounded-lg bg-[#c47d3b] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#b06d2e] transition">Manage Products</a>
             <a href="/" class="inline-flex items-center justify-center rounded-lg border border-[#1f3a2e] px-4 py-2.5 text-sm font-medium text-[#1f3a2e] hover:bg-[#e8e3d9] transition">Back to Storefront</a>
             <form method="POST" action="/logout" class="inline">
                 <?= csrf_field() ?>

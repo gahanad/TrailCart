@@ -2,7 +2,7 @@
 
 Mobile-first travel gear e-commerce web application built with **PHP 8.2+**, **MySQL 8+**, **PDO**, **Composer**, and a lightweight **custom MVC** architecture (PSR-12, PSR-4).
 
-> **Current Status:** Step 2 — Authentication, authorization, CSRF protection, session security, login rate limiting, and responsive Tailwind auth views (Step 1 foundation completed and validated).
+> **Current Status:** Step 3 — Product catalogue, product detail pages with dynamic variant selection, and admin product management (Steps 1 & 2 completed and validated).
 
 ## Directory Structure
 
@@ -11,13 +11,19 @@ trailcart/
   app/
     Controllers/
       AdminController.php
+      AdminProductController.php
       AuthController.php
       HomeController.php
+      ProductController.php
     Models/
+      Product.php
+      ProductVariant.php
       User.php
     Services/
       AuthService.php
+      ProductService.php
     Repositories/
+      ProductRepository.php
     Middleware/
       AdminMiddleware.php
       AuthMiddleware.php
@@ -46,12 +52,22 @@ trailcart/
       css/
       js/
         auth.js
+        products.js
       images/
+        insulated-travel-bottle.svg
+        portable-camping-lantern.svg
+        product-placeholder.svg
+        trekking-backpack.svg
     views/
       layouts/main.php
       auth/login.php
       auth/register.php
       admin/dashboard.php
+      admin/products/index.php
+      admin/products/create.php
+      admin/products/edit.php
+      products/index.php
+      products/show.php
       home.php
   routes/
     web.php
@@ -63,6 +79,7 @@ trailcart/
   tests/
     STEP1_VALIDATION.md
     STEP2_VALIDATION.md
+    STEP3_VALIDATION.md
   .env.example
   .gitignore
   composer.json
@@ -233,4 +250,37 @@ Enforced by `INT UNSIGNED` columns plus `CHECK (reserved_quantity <= stock_quant
 - Run `php scripts/create_admin.php` from a terminal; it checks `PHP_SAPI === 'cli'` (returns HTTP `403` otherwise), prompts for name, email, and masked password (PowerShell `Read-Host -AsSecureString` on Windows, `stty -echo` on Unix), hashes with `password_hash()`, rejects duplicates, and inserts `role = 'admin'`.
 
 ### Security Headers
-Sent from `public/index.php`: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and `Content-Security-Policy` (with `X-Powered-By` removed).
+Sent from `public/index.php`: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and `Content-Security-Policy` (with `X-Powered-By` removed; `img-src 'self' data: https:;` supports local SVG assets and validated admin image URLs).
+
+## Product Catalogue & Admin Management (Step 3)
+
+### Routes
+
+| Method | Path | Middleware | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/` | — | Hero storefront with featured travel gear and Shop Now CTA |
+| `GET` | `/products` | — | Paginated active product listing (`?page=N`, 9 per page) |
+| `GET` | `/products/{slug}` | — | Product detail page with interactive variant selector (`404` if missing/inactive) |
+| `GET` | `/admin/products` | `AuthMiddleware`, `AdminMiddleware` | Admin list of active & inactive products |
+| `GET` | `/admin/products/create` | `AuthMiddleware`, `AdminMiddleware` | Admin create product form |
+| `POST` | `/admin/products` | `AuthMiddleware`, `AdminMiddleware`, `CsrfMiddleware` | Validate and store new product |
+| `GET` | `/admin/products/{id}/edit` | `AuthMiddleware`, `AdminMiddleware` | Admin edit product form |
+| `POST` | `/admin/products/{id}/update` | `AuthMiddleware`, `AdminMiddleware`, `CsrfMiddleware` | Validate and update product (including active/inactive status) |
+| `POST` | `/admin/products/{id}/delete` | `AuthMiddleware`, `AdminMiddleware`, `CsrfMiddleware` | Safe deactivation (`is_active = 0`) to preserve historical orders |
+
+### Architecture
+
+- **Dynamic routing:** `app/Core/Router.php` checks static routes first (`O(1)` lookup), then matches parameter routes (`{slug}`, `{id}`) compiled to safe regexes and passes captured segments into controller methods.
+- **Entities:** `Product` and `ProductVariant` expose `displayPrice()`, `shortDescription()`, `imageUrl()`, `availableStock()` (`stock_quantity - reserved_quantity`), and `isInStock()`.
+- **Repository (`ProductRepository`):** Keeps all SQL out of controllers, uses PDO prepared statements exclusively, and avoids N+1 queries:
+  - `getAllActiveProducts()` — single `LEFT JOIN` with `GROUP BY p.id`, returning `starting_price`, `total_available_stock`, and `variant_count`.
+  - `getProductBySlug()` — `uq_products_slug` `const` lookup filtered by `is_active = 1`.
+  - `getVariantsByProductId()` — `idx_product_variants_product_active` `ref` lookup ordered by price.
+  - `getActiveProductsWithVariants()` — 2 queries total (`products` + batched `WHERE product_id IN (...)`).
+- **Service (`ProductService`):** Handles pagination bounds, slug validation (`/^[a-z0-9]+(?:-[a-z0-9]+)*$/`), decimal price validation (`/^\d{1,8}(?:\.\d{1,2})?$/`), safe image URL validation (`/assets/...` or `http(s)://` only), duplicate slug checks, and soft deactivation.
+- **Variant selector (`public/assets/js/products.js`):** ES6+ DOM updates using `data-*` attributes and `textContent` / `createElement` (no `innerHTML`), updating displayed price, SKU, stock status, specifications, and the disabled Step 4 Add to Cart placeholder. Authoritative pricing is always pulled from MySQL.
+
+### Admin Product Management
+- Protected by `AuthMiddleware` + `AdminMiddleware` (guests → `302 /login`, customers → `403`).
+- All state-changing POST routes require `CsrfMiddleware` (`419` on failure).
+- Deactivation (`POST /admin/products/{id}/delete`) sets `is_active = 0` so products, variants, and historical `order_items` snapshots are never destroyed. Products can be reactivated from the edit form.

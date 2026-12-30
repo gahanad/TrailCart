@@ -18,6 +18,14 @@ class Router
     ];
 
     /**
+     * @var array<string, list<array{pattern: string, handler: callable|array{0: class-string, 1: string}, middleware: list<class-string|callable>}>>
+     */
+    private array $dynamicRoutes = [
+        'GET' => [],
+        'POST' => [],
+    ];
+
+    /**
      * @param callable|array{0: class-string, 1: string} $handler
      * @param list<class-string|callable> $middleware
      */
@@ -41,6 +49,17 @@ class Router
         $normalizedPath = $this->normalizePath($uri);
 
         $route = $this->routes[$normalizedMethod][$normalizedPath] ?? null;
+        $params = [];
+
+        if ($route === null) {
+            foreach ($this->dynamicRoutes[$normalizedMethod] ?? [] as $candidate) {
+                if (preg_match($candidate['pattern'], $normalizedPath, $matches) === 1) {
+                    $route = $candidate;
+                    $params = array_slice($matches, 1);
+                    break;
+                }
+            }
+        }
 
         if ($route === null) {
             $this->sendNotFound();
@@ -68,11 +87,11 @@ class Router
                 throw new RuntimeException("Controller action not found: {$controllerClass}::{$action}");
             }
 
-            $controller->$action();
+            $controller->$action(...$params);
             return;
         }
 
-        $handler();
+        $handler(...$params);
     }
 
     /**
@@ -85,7 +104,21 @@ class Router
             throw new InvalidArgumentException('Array route handlers must be [ControllerClass, methodName].');
         }
 
-        $this->routes[$method][$this->normalizePath($uri)] = [
+        $normalized = $this->normalizePath($uri);
+
+        if (str_contains($normalized, '{')) {
+            $quoted = str_replace(['\{', '\}'], ['{', '}'], preg_quote($normalized, '#'));
+            $pattern = '#^' . preg_replace('/\{[A-Za-z_][A-Za-z0-9_]*\}/', '([^/]+)', $quoted) . '$#';
+
+            $this->dynamicRoutes[$method][] = [
+                'pattern' => $pattern,
+                'handler' => $handler,
+                'middleware' => $middleware,
+            ];
+            return;
+        }
+
+        $this->routes[$method][$normalized] = [
             'handler' => $handler,
             'middleware' => $middleware,
         ];

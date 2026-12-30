@@ -2,6 +2,35 @@
 
 declare(strict_types=1);
 
+// Allow PHP's built-in development server (when started with public/index.php
+// as the router script) to serve existing public static assets directly.
+// Apache continues to use public/.htaccess unaffected.
+if (PHP_SAPI === 'cli-server') {
+    $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+
+    if (is_string($requestPath) && $requestPath !== '/' && $requestPath !== '') {
+        $decodedPath = rawurldecode($requestPath);
+        $publicRoot = realpath(__DIR__);
+        $candidate = $publicRoot !== false ? realpath($publicRoot . $decodedPath) : false;
+
+        $isDotPath = preg_match('#(^|/)\.#', $decodedPath) === 1;
+        $isViewsPath = str_starts_with($decodedPath, '/views/') || $decodedPath === '/views';
+        $isPhpFile = strtolower(pathinfo($decodedPath, PATHINFO_EXTENSION)) === 'php';
+
+        if (
+            $publicRoot !== false
+            && $candidate !== false
+            && str_starts_with($candidate, $publicRoot . DIRECTORY_SEPARATOR)
+            && is_file($candidate)
+            && !$isDotPath
+            && !$isViewsPath
+            && !$isPhpFile
+        ) {
+            return false;
+        }
+    }
+}
+
 use Dotenv\Dotenv;
 use TrailCart\Core\Router;
 use TrailCart\Core\Session;
@@ -36,7 +65,7 @@ header(
     . "script-src 'self' https://cdn.tailwindcss.com 'unsafe-inline'; "
     . "style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; "
     . "font-src 'self' https://fonts.gstatic.com; "
-    . "img-src 'self' data:; "
+    . "img-src 'self' data: https:; "
     . "form-action 'self'; "
     . "frame-ancestors 'none'; "
     . "base-uri 'self'"
