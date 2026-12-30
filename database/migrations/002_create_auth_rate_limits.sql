@@ -1,8 +1,7 @@
 -- TrailCart Step 2: Authentication Rate Limiting
 -- Target Engine: MySQL 8.0+ / InnoDB / utf8mb4
 -- Tracks login attempts to enforce temporary lockouts after 5 failed attempts in 15 minutes.
-
-USE `trailcart`;
+-- Runs against the database selected by the active PDO connection.
 
 CREATE TABLE IF NOT EXISTS `login_attempts` (
     `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,

@@ -1,8 +1,7 @@
 -- TrailCart Initial Seed Data
 -- Idempotent seed script for catalog starter items (INR pricing).
 -- Intentionally omits any admin account or hardcoded user password.
-
-USE `trailcart`;
+-- Runs against the database selected by the active PDO connection.
 
 -- ---------------------------------------------------------------------------
 -- Products

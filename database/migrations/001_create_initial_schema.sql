@@ -1,12 +1,7 @@
 -- TrailCart Initial Database Schema
 -- Target Engine: MySQL 8.0+ / InnoDB / utf8mb4
 -- Monetary fields use DECIMAL(10,2) exclusively (never FLOAT/DOUBLE).
-
-CREATE DATABASE IF NOT EXISTS `trailcart`
-    CHARACTER SET utf8mb4
-    COLLATE utf8mb4_unicode_ci;
-
-USE `trailcart`;
+-- Runs against the database selected by the active PDO connection.
 
 -- ---------------------------------------------------------------------------
 -- 1. USERS

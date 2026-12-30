@@ -1,7 +1,6 @@
 -- TrailCart Step 7: Admin Audit Logs for Inventory Adjustments & Order Status Changes
 -- Target Engine: MySQL 8.0+ / InnoDB / utf8mb4
-
-USE `trailcart`;
+-- Runs against the database selected by the active PDO connection.
 
 CREATE TABLE IF NOT EXISTS `inventory_adjustments` (
     `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
