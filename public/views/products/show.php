@@ -129,19 +129,69 @@ $defaultVariant = $variants[0] ?? null;
                 </div>
             <?php endif; ?>
 
-            <div class="mt-7">
-                <button
-                    id="add-to-cart-placeholder"
-                    type="button"
-                    disabled
-                    aria-disabled="true"
-                    data-default-label="Add to Cart — Coming in Step 4"
-                    class="w-full rounded-xl bg-[#1f3a2e] px-5 py-3.5 text-sm font-semibold text-white opacity-70 cursor-not-allowed"
-                >
-                    <?= $initialInStock ? 'Add to Cart — Coming in Step 4' : 'Currently Out of Stock' ?>
-                </button>
-                <p class="mt-2.5 text-center text-xs text-[#6a726d]">
-                    Displayed prices are pulled from MySQL. Final cart &amp; checkout pricing will always be verified server-side.
+            <div class="mt-7 space-y-4">
+                <?php if ($variants !== []): ?>
+                    <div class="flex flex-col sm:flex-row sm:items-end gap-3">
+                        <div class="sm:w-36">
+                            <label for="product-quantity" class="block text-xs font-semibold uppercase tracking-[0.14em] text-[#5d6560]">Quantity</label>
+                            <div class="mt-1.5 inline-flex w-full items-center rounded-xl border border-[#cfc8ba] bg-white overflow-hidden">
+                                <button
+                                    type="button"
+                                    id="qty-decrease"
+                                    aria-label="Decrease quantity"
+                                    class="px-3.5 py-2.5 text-base font-semibold text-[#1f3a2e] hover:bg-[#f5f3ee] disabled:opacity-40 transition"
+                                >−</button>
+                                <input
+                                    id="product-quantity"
+                                    type="number"
+                                    min="1"
+                                    max="<?= max(1, min(99, $initialStockCount)) ?>"
+                                    value="1"
+                                    inputmode="numeric"
+                                    aria-label="Quantity"
+                                    class="w-full border-0 text-center text-sm font-semibold text-[#1c1f1d] focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                >
+                                <button
+                                    type="button"
+                                    id="qty-increase"
+                                    aria-label="Increase quantity"
+                                    class="px-3.5 py-2.5 text-base font-semibold text-[#1f3a2e] hover:bg-[#f5f3ee] disabled:opacity-40 transition"
+                                >+</button>
+                            </div>
+                        </div>
+
+                        <button
+                            id="add-to-cart-button"
+                            type="button"
+                            data-add-to-cart
+                            data-variant-id="<?= $defaultVariant !== null ? $defaultVariant->id : '' ?>"
+                            <?= !$initialInStock ? 'disabled aria-disabled="true"' : '' ?>
+                            class="flex-1 rounded-xl bg-[#1f3a2e] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#2e5241] disabled:cursor-not-allowed disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2e5241] focus-visible:ring-offset-2"
+                        >
+                            <?= $initialInStock ? 'Add to Cart' : 'Currently Out of Stock' ?>
+                        </button>
+                    </div>
+                <?php else: ?>
+                    <button
+                        id="add-to-cart-button"
+                        type="button"
+                        disabled
+                        aria-disabled="true"
+                        class="w-full rounded-xl bg-[#1f3a2e] px-5 py-3.5 text-sm font-semibold text-white opacity-60 cursor-not-allowed"
+                    >
+                        Unavailable
+                    </button>
+                <?php endif; ?>
+
+                <div
+                    id="add-to-cart-feedback"
+                    role="status"
+                    aria-live="polite"
+                    class="hidden rounded-xl border px-4 py-3 text-sm font-medium"
+                ></div>
+
+                <p class="text-center text-xs text-[#6a726d]">
+                    All prices and stock levels are verified server-side from MySQL when you update your cart.
                 </p>
             </div>
         </div>

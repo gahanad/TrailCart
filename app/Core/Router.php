@@ -15,6 +15,8 @@ class Router
     private array $routes = [
         'GET' => [],
         'POST' => [],
+        'PATCH' => [],
+        'DELETE' => [],
     ];
 
     /**
@@ -23,6 +25,8 @@ class Router
     private array $dynamicRoutes = [
         'GET' => [],
         'POST' => [],
+        'PATCH' => [],
+        'DELETE' => [],
     ];
 
     /**
@@ -41,6 +45,24 @@ class Router
     public function post(string $uri, callable|array $handler, array $middleware = []): void
     {
         $this->addRoute('POST', $uri, $handler, $middleware);
+    }
+
+    /**
+     * @param callable|array{0: class-string, 1: string} $handler
+     * @param list<class-string|callable> $middleware
+     */
+    public function patch(string $uri, callable|array $handler, array $middleware = []): void
+    {
+        $this->addRoute('PATCH', $uri, $handler, $middleware);
+    }
+
+    /**
+     * @param callable|array{0: class-string, 1: string} $handler
+     * @param list<class-string|callable> $middleware
+     */
+    public function delete(string $uri, callable|array $handler, array $middleware = []): void
+    {
+        $this->addRoute('DELETE', $uri, $handler, $middleware);
     }
 
     public function dispatch(string $method, string $uri): void

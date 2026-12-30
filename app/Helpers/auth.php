@@ -3,7 +3,10 @@
 declare(strict_types=1);
 
 use TrailCart\Core\Csrf;
+use TrailCart\Core\Database;
 use TrailCart\Core\Session;
+use TrailCart\Repositories\CartRepository;
+use TrailCart\Services\CartService;
 
 if (!function_exists('e')) {
     function e(mixed $value): string
@@ -72,5 +75,35 @@ if (!function_exists('csrf_field')) {
     function csrf_field(): string
     {
         return Csrf::field();
+    }
+}
+
+if (!function_exists('cart_badge_count')) {
+    function cart_badge_count(): int
+    {
+        try {
+            $user = auth_user();
+            if ($user === null) {
+                $raw = Session::get('guest_cart', []);
+                if (!is_array($raw)) {
+                    return 0;
+                }
+                $sum = 0;
+                foreach ($raw as $qty) {
+                    if (is_int($qty) && $qty > 0) {
+                        $sum += $qty;
+                    }
+                }
+                return $sum;
+            }
+
+            $dbConfig = require dirname(__DIR__, 2) . '/config/database.php';
+            $pdo = Database::connection($dbConfig);
+            $service = new CartService(new CartRepository($pdo));
+
+            return $service->getCartItemCount();
+        } catch (Throwable) {
+            return 0;
+        }
     }
 }

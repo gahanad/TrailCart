@@ -2,7 +2,7 @@
 
 Mobile-first travel gear e-commerce web application built with **PHP 8.2+**, **MySQL 8+**, **PDO**, **Composer**, and a lightweight **custom MVC** architecture (PSR-12, PSR-4).
 
-> **Current Status:** Step 3 — Product catalogue, product detail pages with dynamic variant selection, and admin product management (Steps 1 & 2 completed and validated).
+> **Current Status:** Step 4 — Shopping cart with guest session persistence, authenticated MySQL persistence, login merge, CSRF-protected JSON APIs, and safe DOM rendering (Steps 1–3 completed and validated).
 
 ## Directory Structure
 
@@ -13,16 +13,21 @@ trailcart/
       AdminController.php
       AdminProductController.php
       AuthController.php
+      CartController.php
       HomeController.php
       ProductController.php
     Models/
+      Cart.php
+      CartItem.php
       Product.php
       ProductVariant.php
       User.php
     Services/
       AuthService.php
+      CartService.php
       ProductService.php
     Repositories/
+      CartRepository.php
       ProductRepository.php
     Middleware/
       AdminMiddleware.php
@@ -52,6 +57,7 @@ trailcart/
       css/
       js/
         auth.js
+        cart.js
         products.js
       images/
         insulated-travel-bottle.svg
@@ -63,9 +69,11 @@ trailcart/
       auth/login.php
       auth/register.php
       admin/dashboard.php
-      admin/products/index.php
-      admin/products/create.php
-      admin/products/edit.php
+      admin/products/
+        index.php
+        create.php
+        edit.php
+      cart/index.php
       products/index.php
       products/show.php
       home.php
@@ -80,6 +88,7 @@ trailcart/
     STEP1_VALIDATION.md
     STEP2_VALIDATION.md
     STEP3_VALIDATION.md
+    STEP4_VALIDATION.md
   .env.example
   .gitignore
   composer.json
@@ -284,3 +293,95 @@ Sent from `public/index.php`: `X-Frame-Options: DENY`, `X-Content-Type-Options: 
 - Protected by `AuthMiddleware` + `AdminMiddleware` (guests → `302 /login`, customers → `403`).
 - All state-changing POST routes require `CsrfMiddleware` (`419` on failure).
 - Deactivation (`POST /admin/products/{id}/delete`) sets `is_active = 0` so products, variants, and historical `order_items` snapshots are never destroyed. Products can be reactivated from the edit form.
+
+## Shopping Cart (Step 4)
+
+### Persistence Strategy
+- **Guests:** Stored in `$_SESSION['guest_cart']` strictly as `[variantId => quantity]`.
+- **Authenticated users:** Stored in existing MySQL tables `carts` (1 per user) and `cart_items` (`UNIQUE(cart_id, variant_id)`), strictly storing `(cart_id, variant_id, quantity)`.
+- **On login:** `AuthController::login()` merges any guest session cart items into the user's MySQL cart via `CartService::mergeGuestCartIntoUser()`, capping merged quantities at available stock and skipping inactive products/variants.
+- **No authoritative prices, names, SKUs, or totals are ever stored in sessions or trusted from the browser.**
+
+### Exact Monetary Calculations
+`CartService` converts MySQL `DECIMAL(10,2)` strings to exact **integer minor units (paise)** (`CartService::decimalToPaise()`), computes line subtotals and totals with integer arithmetic, and formats back to exact decimal strings (`CartItem::formatDecimal()`) and INR display strings (`CartItem::formatInr()`).
+
+### Routes & JSON API Endpoints
+
+| Method | Path | Middleware | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/cart` | — | Shopping cart HTML page |
+| `GET` | `/api/cart` | — | Fetch hydrated cart JSON |
+| `POST` | `/api/cart/items` | `CsrfMiddleware` | Add product variant (`variant_id`, `quantity`) |
+| `PATCH` | `/api/cart/items/{variantId}` | `CsrfMiddleware` | Update variant quantity (`quantity`) |
+| `DELETE` | `/api/cart/items/{variantId}` | `CsrfMiddleware` | Remove a single variant item |
+| `DELETE` | `/api/cart` | `CsrfMiddleware` | Clear all items from cart |
+
+#### Example Request — Add Item (`POST /api/cart/items`)
+Headers: `Content-Type: application/json`, `Accept: application/json`, `X-CSRF-TOKEN: <token>`
+```json
+{
+  "variant_id": 1,
+  "quantity": 2
+}
+```
+
+#### Example Response (`200 OK`)
+```json
+{
+  "ok": true,
+  "message": "Added to your cart.",
+  "cart": {
+    "currency": "INR",
+    "item_count": 2,
+    "distinct_count": 1,
+    "subtotal": "6998.00",
+    "subtotal_formatted": "₹6,998.00",
+    "total": "6998.00",
+    "total_formatted": "₹6,998.00",
+    "has_issues": false,
+    "warnings": [],
+    "items": [
+      {
+        "variant_id": 1,
+        "product_id": 1,
+        "product_name": "Trekking Backpack",
+        "product_slug": "trekking-backpack",
+        "category": "Backpacks",
+        "variant_name": "40L - Olive Green",
+        "sku": "TC-BP-40L-OLV",
+        "image_url": "/assets/images/trekking-backpack.svg",
+        "quantity": 2,
+        "unit_price": "3499.00",
+        "unit_price_formatted": "₹3,499.00",
+        "line_total": "6998.00",
+        "line_total_formatted": "₹6,998.00",
+        "available_stock": 25,
+        "is_available": true,
+        "stock_issue": null
+      }
+    ]
+  }
+}
+```
+
+#### Example Error (`409 Conflict` / `419` / `422`)
+```json
+{
+  "ok": false,
+  "error": "Only 14 unit(s) are currently available in stock."
+}
+```
+
+### Security Measures
+- `Router` extended with `PATCH` and `DELETE` without affecting existing routes.
+- `CsrfMiddleware` validates `X-CSRF-TOKEN` (or `_csrf_token`) on `POST`, `PATCH`, and `DELETE`, returning **JSON HTTP `419`** for `/api/*` requests.
+- `CartService` rejects non-integer, zero, negative, or excessive (`> 99`) quantities, inactive products/variants, and stock overflows; ignores all client-supplied price/name/subtotal/total fields.
+- `CartRepository` uses PDO prepared statements and a single batched `JOIN` query (`getVariantsWithProductsByIds()`) with no N+1 queries.
+- `products.js` and `cart.js` render server data strictly with `document.createElement` and `textContent` (zero `innerHTML`), disable buttons during pending requests, and handle malformed JSON/network errors gracefully.
+
+### Local Cart Testing
+```powershell
+cd d:\GAHANA\Projects\E-commerce_website_Gaamie\trailcart
+C:\xampp\php\php.exe -S localhost:8000 -t public public/index.php
+```
+Visit `http://localhost:8000/products`, open any product, pick a variant and quantity, click **Add to Cart**, then visit `http://localhost:8000/cart` to test quantity updates, item removal, page refresh persistence, and Clear Cart.

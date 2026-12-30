@@ -22,6 +22,17 @@ class CsrfMiddleware
 
         if (!is_string($submittedToken) || !Csrf::validate($submittedToken)) {
             http_response_code(419);
+
+            if ($this->expectsJson()) {
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode([
+                    'ok' => false,
+                    'error' => 'Invalid or expired security token. Please refresh the page and try again.',
+                ], JSON_THROW_ON_ERROR);
+
+                return false;
+            }
+
             header('Content-Type: text/html; charset=utf-8');
             echo '<!DOCTYPE html>'
                 . '<html lang="en">'
@@ -45,5 +56,17 @@ class CsrfMiddleware
         }
 
         return true;
+    }
+
+    private function expectsJson(): bool
+    {
+        $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+        if (is_string($path) && str_starts_with($path, '/api/')) {
+            return true;
+        }
+
+        $accept = strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? ''));
+
+        return str_contains($accept, 'application/json');
     }
 }
