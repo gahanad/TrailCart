@@ -8,7 +8,9 @@ use TrailCart\Core\Controller;
 use TrailCart\Core\Database;
 use TrailCart\Core\Session;
 use TrailCart\Models\User;
+use TrailCart\Repositories\CartRepository;
 use TrailCart\Services\AuthService;
+use TrailCart\Services\CartService;
 
 class AuthController extends Controller
 {
@@ -87,6 +89,14 @@ class AuthController extends Controller
                 'old' => ['email' => trim($email)],
             ], (int) ($result['status'] ?? 401));
             return;
+        }
+
+        $user = auth_user();
+        if ($user !== null) {
+            $dbConfig = require dirname(__DIR__, 2) . '/config/database.php';
+            $pdo = Database::connection($dbConfig);
+            $cartService = new CartService(new CartRepository($pdo));
+            $cartService->mergeGuestCartIntoUser($user['id']);
         }
 
         Session::flash('success', 'Signed in successfully.');

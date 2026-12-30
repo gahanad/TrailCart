@@ -11,6 +11,7 @@ use TrailCart\Core\Session;
 
 $pageTitle = isset($title) && is_string($title) ? $title : 'TrailCart';
 $currentUser = auth_user();
+$cartCount = cart_badge_count();
 $flashSuccess = Session::getFlash('success');
 $flashError = Session::getFlash('error');
 ?>
@@ -19,6 +20,7 @@ $flashError = Session::getFlash('error');
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
     <title><?= e($pageTitle) ?></title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -52,6 +54,18 @@ $flashError = Session::getFlash('error');
             <nav aria-label="Primary navigation" class="flex items-center gap-1.5 sm:gap-3">
                 <a href="/" class="rounded-lg px-2.5 sm:px-3 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#e8e3d9] transition">Home</a>
                 <a href="/products" class="rounded-lg px-2.5 sm:px-3 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#e8e3d9] transition">Products</a>
+                <a href="/cart" class="relative inline-flex items-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#e8e3d9] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2e5241]" aria-label="Shopping cart">
+                    <svg class="h-4 w-4 sm:h-[18px] sm:w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="9" cy="21" r="1"/>
+                        <circle cx="20" cy="21" r="1"/>
+                        <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/>
+                    </svg>
+                    <span class="hidden sm:inline">Cart</span>
+                    <span
+                        data-cart-badge
+                        class="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-[#c47d3b] px-1.5 py-0.5 text-[11px] font-bold leading-none text-white"
+                    ><?= $cartCount ?></span>
+                </a>
                 <?php if ($currentUser !== null): ?>
                     <?php if (is_admin()): ?>
                         <a href="/admin" class="rounded-lg px-2.5 sm:px-3 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#e8e3d9] transition">Admin</a>
@@ -100,5 +114,6 @@ $flashError = Session::getFlash('error');
 
     <script src="/assets/js/auth.js" defer></script>
     <script src="/assets/js/products.js" defer></script>
+    <script src="/assets/js/cart.js" defer></script>
 </body>
 </html>

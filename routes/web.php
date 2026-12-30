@@ -5,6 +5,7 @@ declare(strict_types=1);
 use TrailCart\Controllers\AdminController;
 use TrailCart\Controllers\AdminProductController;
 use TrailCart\Controllers\AuthController;
+use TrailCart\Controllers\CartController;
 use TrailCart\Controllers\HomeController;
 use TrailCart\Controllers\ProductController;
 use TrailCart\Core\Router;
@@ -18,6 +19,14 @@ $router->get('/', [HomeController::class, 'index']);
 // Public product catalogue routes
 $router->get('/products', [ProductController::class, 'index']);
 $router->get('/products/{slug}', [ProductController::class, 'show']);
+
+// Shopping cart page & JSON API routes (guest session cart + authenticated DB cart)
+$router->get('/cart', [CartController::class, 'index']);
+$router->get('/api/cart', [CartController::class, 'show']);
+$router->post('/api/cart/items', [CartController::class, 'addItem'], [CsrfMiddleware::class]);
+$router->patch('/api/cart/items/{variantId}', [CartController::class, 'updateItem'], [CsrfMiddleware::class]);
+$router->delete('/api/cart/items/{variantId}', [CartController::class, 'removeItem'], [CsrfMiddleware::class]);
+$router->delete('/api/cart', [CartController::class, 'clear'], [CsrfMiddleware::class]);
 
 // Authentication routes
 $router->get('/register', [AuthController::class, 'showRegister']);
