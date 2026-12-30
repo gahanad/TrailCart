@@ -1,5 +1,7 @@
 # TrailCart
 
+![TrailCart CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)
+
 Mobile-first travel gear e-commerce web application built with **PHP 8.2+**, **MySQL 8+**, **PDO**, **Composer**, and a lightweight **custom MVC** architecture (PSR-12, PSR-4).
 
 > **Current Status:** Step 7 — Admin dashboard, order management with controlled status transitions, audited inventory management, and read-only reservation/payment/webhook monitoring (Steps 1–6 implemented; live Razorpay TEST-mode API calls pending `rzp_test_` keys in `.env`).
@@ -628,3 +630,41 @@ C:\xampp\php\php.exe "<scratch>/test_step8.php"
 - No server-side image resizing/WebP encoding pipeline is enabled locally (`gd`/`imagick`/`cwebp` absent).
 - Tailwind CSS continues to load from CDN (`cdn.tailwindcss.com`); production builds should compile a purged stylesheet in a future deployment step.
 - Step 8 does not include CI/CD or production deployment configuration.
+
+## Continuous Integration (Step 9A)
+
+TrailCart uses **GitHub Actions** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) for hosting-independent Continuous Integration (CI). Production deployment (CD) is intentionally excluded from this step.
+
+Replace `OWNER/REPO` in the badge URL at the top of this README with your GitHub repository path:
+
+```markdown
+![TrailCart CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)
+```
+
+### When CI Runs
+- **Push** to `main` and any feature branch (`'**'`).
+- **Pull request** targeting `main`.
+
+### What CI Validates
+1. **PHP 8.2** with `pdo`, `pdo_mysql`, `curl`, `mbstring`, `json`, `openssl`, `bcmath`, `ctype`, `xml`, `dom`, and `simplexml`.
+2. **Node.js 20** for ES6+ JavaScript syntax checking (`node --check public/assets/js/*.js`).
+3. **Composer** strict validation (`composer validate --strict`), cached dependency install, and optimized autoloader (`composer dump-autoload --optimize`).
+4. **PHP syntax lint** across all non-vendor `.php` files (`php -l`).
+5. **Disposable MySQL 8.0 service** (`trailcart_test`) initialized from scratch using migrations `001`–`006` and `001_seed_initial_data.sql` via `tests/integration/setup_test_db.php`.
+6. **Full integration test suites (Steps 2–8)** executed sequentially against `trailcart_test`.
+
+### Running Tests Locally Against an Isolated Database
+Always use an isolated database name (`trailcart_test`) so your local `trailcart` database is never modified. Set the `DB_*` environment variables (or configure your shell) and run:
+
+```bash
+DB_DATABASE=trailcart_test php tests/integration/setup_test_db.php
+DB_DATABASE=trailcart_test php tests/integration/test_step2.php
+DB_DATABASE=trailcart_test php tests/integration/test_step3.php
+DB_DATABASE=trailcart_test php tests/integration/test_step4.php
+DB_DATABASE=trailcart_test php tests/integration/test_step5.php
+DB_DATABASE=trailcart_test php tests/integration/test_step6.php
+DB_DATABASE=trailcart_test php tests/integration/test_step7.php
+DB_DATABASE=trailcart_test php tests/integration/test_step8.php
+```
+
+> `tests/integration/setup_test_db.php` refuses to run against `trailcart` as a safety guard. Production SQL files and `config/database.php` are left unmodified; `tests/integration/ci_router.php` and `env_prepend.php` ensure OS environment variables override local `.env` cleanly during test runs.
