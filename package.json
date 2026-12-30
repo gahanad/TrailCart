@@ -1,0 +1,15 @@
+{
+  "name": "trailcart-assets",
+  "private": true,
+  "description": "Local Tailwind CSS build tooling for TrailCart (build-time only; no frontend framework).",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "dev:css": "tailwindcss -i ./resources/css/app.css -o ./public/assets/css/app.css --watch",
+    "build:css": "tailwindcss -i ./resources/css/app.css -o ./public/assets/css/app.css --minify"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.17"
+  }
+}
