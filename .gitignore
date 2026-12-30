@@ -1,0 +1,21 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Composer dependencies & local phar
+/vendor/
+composer.phar
+
+# Runtime logs and cache
+/storage/logs/*
+!/storage/logs/.gitkeep
+/storage/cache/*
+!/storage/cache/.gitkeep
+*.log
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

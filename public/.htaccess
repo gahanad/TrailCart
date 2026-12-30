@@ -1,0 +1,28 @@
+# Disable directory listing and MultiViews
+Options -Indexes -MultiViews
+
+# Deny access to hidden files and sensitive file types
+<FilesMatch "(^\.|\.(env|sql|log|ini|json|lock|md|phar|bak|swp|dist|yml|yaml)$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Block direct access to dot-prefixed segments
+    RewriteRule (^|/)\. - [F,L]
+
+    # Serve existing files and directories directly
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+
+    # Route all other requests through the front controller
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>
