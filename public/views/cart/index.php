@@ -97,7 +97,11 @@ $isGuest = !auth_check();
                     >
                         <img
                             src="<?= e($item->imageUrl) ?>"
-                            alt="<?= e($item->productName) ?>"
+                            alt="<?= e($item->productName . ' — ' . $item->variantName) ?>"
+                            width="144"
+                            height="108"
+                            loading="lazy"
+                            decoding="async"
                             class="h-full w-full object-cover"
                         >
                     </a>

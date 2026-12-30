@@ -8,6 +8,7 @@ if (!defined('TRAILCART_VIEW')) {
 }
 
 use TrailCart\Models\Product;
+use TrailCart\Services\MediaService;
 
 /** @var array{products: list<Product>, page: int, per_page: int, total: int, total_pages: int} $catalogue */
 $products = $catalogue['products'] ?? [];
@@ -35,15 +36,28 @@ $total = (int) ($catalogue['total'] ?? 0);
         </div>
     <?php else: ?>
         <div class="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            <?php foreach ($products as $product): ?>
+            <?php foreach ($products as $index => $product): ?>
+                <?php
+                $isAboveFold = $index < 3;
+                $webpUrl = MediaService::webpAlternative($product->imageUrl());
+                ?>
                 <article class="group flex flex-col overflow-hidden rounded-2xl border border-[#ddd7cb] bg-white shadow-sm transition hover:shadow-md">
                     <a href="/products/<?= e($product->slug) ?>" class="block aspect-[4/3] overflow-hidden bg-[#e8e3d9]">
-                        <img
-                            src="<?= e($product->imageUrl()) ?>"
-                            alt="<?= e($product->name) ?>"
-                            loading="lazy"
-                            class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
-                        >
+                        <picture>
+                            <?php if ($webpUrl !== null): ?>
+                                <source srcset="<?= e($webpUrl) ?>" type="image/webp">
+                            <?php endif; ?>
+                            <img
+                                src="<?= e($product->imageUrl()) ?>"
+                                alt="<?= e($product->name . ' — ' . $product->category) ?>"
+                                width="600"
+                                height="450"
+                                loading="<?= $isAboveFold ? 'eager' : 'lazy' ?>"
+                                decoding="async"
+                                <?= $index === 0 ? 'fetchpriority="high"' : '' ?>
+                                class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                            >
+                        </picture>
                     </a>
 
                     <div class="flex flex-1 flex-col p-5">

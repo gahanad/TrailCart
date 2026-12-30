@@ -279,6 +279,32 @@ document.addEventListener('DOMContentLoaded', () => {
                     updateCartBadges(data.cart.item_count);
                 }
 
+                // Fire GA4 add_to_cart strictly after authoritative server success
+                if (typeof window.trailcartTrack === 'function' && data.added_item && typeof data.added_item === 'object') {
+                    const added = data.added_item;
+                    const unitPrice = Number(added.price);
+                    const qty = Number(added.quantity);
+                    if (Number.isFinite(unitPrice) && Number.isFinite(qty) && qty > 0) {
+                        const gaItem = {
+                            item_id: String(added.item_id || ''),
+                            item_name: String(added.item_name || ''),
+                            price: unitPrice,
+                            quantity: qty,
+                        };
+                        if (added.item_category) {
+                            gaItem.item_category = String(added.item_category);
+                        }
+                        if (added.item_variant) {
+                            gaItem.item_variant = String(added.item_variant);
+                        }
+                        window.trailcartTrack('add_to_cart', {
+                            currency: String(added.currency || 'INR'),
+                            value: Math.round(unitPrice * qty * 100) / 100,
+                            items: [gaItem],
+                        });
+                    }
+                }
+
                 const okMsg = typeof data.message === 'string'
                     ? data.message
                     : 'Added to your cart.';

@@ -58,6 +58,23 @@ class ProductRepository
     }
 
     /**
+     * Returns minimal slug and last-updated timestamp for active products (used by sitemap.xml).
+     *
+     * @return list<array{slug: string, updated_at: string}>
+     */
+    public function getActiveProductsForSitemap(): array
+    {
+        $stmt = $this->db->query(
+            'SELECT slug, updated_at
+             FROM products
+             WHERE is_active = 1
+             ORDER BY id ASC'
+        );
+
+        return $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+    }
+
+    /**
      * Fetches an active product by its unique slug.
      */
     public function getProductBySlug(string $slug): ?Product

@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 use TrailCart\Controllers\AdminController;
+use TrailCart\Controllers\AdminInventoryController;
+use TrailCart\Controllers\AdminMonitoringController;
+use TrailCart\Controllers\AdminOrderController;
 use TrailCart\Controllers\AdminProductController;
 use TrailCart\Controllers\AuthController;
 use TrailCart\Controllers\CartController;
@@ -10,6 +13,7 @@ use TrailCart\Controllers\CheckoutController;
 use TrailCart\Controllers\HomeController;
 use TrailCart\Controllers\PaymentController;
 use TrailCart\Controllers\ProductController;
+use TrailCart\Controllers\SeoController;
 use TrailCart\Core\Router;
 use TrailCart\Middleware\AdminMiddleware;
 use TrailCart\Middleware\AuthMiddleware;
@@ -17,6 +21,7 @@ use TrailCart\Middleware\CsrfMiddleware;
 
 /** @var Router $router */
 $router->get('/', [HomeController::class, 'index']);
+$router->get('/sitemap.xml', [SeoController::class, 'sitemap']);
 
 // Public product catalogue routes
 $router->get('/products', [ProductController::class, 'index']);
@@ -58,6 +63,21 @@ $adminAuth = [AuthMiddleware::class, AdminMiddleware::class];
 $adminPost = [AuthMiddleware::class, AdminMiddleware::class, CsrfMiddleware::class];
 
 $router->get('/admin', [AdminController::class, 'index'], $adminAuth);
+
+// Admin order management
+$router->get('/admin/orders', [AdminOrderController::class, 'index'], $adminAuth);
+$router->get('/admin/orders/{id}', [AdminOrderController::class, 'show'], $adminAuth);
+$router->post('/admin/orders/{id}/status', [AdminOrderController::class, 'updateStatus'], $adminPost);
+
+// Admin inventory monitoring & audited physical stock adjustments
+$router->get('/admin/inventory', [AdminInventoryController::class, 'index'], $adminAuth);
+$router->get('/admin/inventory/{variantId}', [AdminInventoryController::class, 'show'], $adminAuth);
+$router->post('/admin/inventory/{variantId}/adjust', [AdminInventoryController::class, 'adjust'], $adminPost);
+
+// Admin read-only reservation, payment & webhook monitoring
+$router->get('/admin/reservations', [AdminMonitoringController::class, 'reservations'], $adminAuth);
+$router->get('/admin/payments', [AdminMonitoringController::class, 'payments'], $adminAuth);
+$router->get('/admin/webhooks', [AdminMonitoringController::class, 'webhooks'], $adminAuth);
 
 $router->get('/admin/products', [AdminProductController::class, 'index'], $adminAuth);
 $router->get('/admin/products/create', [AdminProductController::class, 'create'], $adminAuth);

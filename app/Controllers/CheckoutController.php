@@ -10,6 +10,7 @@ use TrailCart\Core\Session;
 use TrailCart\Repositories\CartRepository;
 use TrailCart\Repositories\OrderRepository;
 use TrailCart\Repositories\PaymentRepository;
+use TrailCart\Services\AnalyticsService;
 use TrailCart\Services\CartService;
 use TrailCart\Services\OrderService;
 use TrailCart\Services\PaymentService;
@@ -23,9 +24,18 @@ class CheckoutController extends Controller
         $cart = $cartService->getCart();
         $user = auth_user();
         $gateway = $this->razorpayGateway();
+        $analytics = AnalyticsService::fromConfig();
+
+        $ga4Events = [];
+        if ($analytics->isEnabled() && !$cart->isEmpty()) {
+            $ga4Events[] = $analytics->buildBeginCheckoutEvent($cart);
+        }
 
         $this->view('checkout/index', [
             'title' => 'Checkout — TrailCart',
+            'robotsMeta' => 'noindex, nofollow',
+            'ga4Events' => $ga4Events,
+            'pageScripts' => ['/assets/js/checkout.js'],
             'cart' => $cart,
             'gatewayConfigured' => $gateway->isConfigured(),
             'errors' => [],
@@ -109,6 +119,8 @@ class CheckoutController extends Controller
         if (!$result['ok']) {
             $this->view('orders/show', [
                 'title' => 'Order Unavailable — TrailCart',
+                'robotsMeta' => 'noindex, nofollow',
+                'pageScripts' => [],
                 'order' => null,
                 'items' => [],
                 'payment' => null,
@@ -119,10 +131,34 @@ class CheckoutController extends Controller
             return;
         }
 
+        $order = $result['order'];
+        $items = $result['items'] ?? [];
+        $analytics = AnalyticsService::fromConfig();
+        $ga4Events = [];
+
+        // Emit GA4 purchase event ONLY when:
+        // 1. GA4 is configured (avoid suppressing future tracking while disabled)
+        // 2. Order payment_status is verified 'paid'
+        // 3. Viewing user owns the order (admin views do not consume customer event)
+        // 4. Atomic DB claim succeeds (rowCount === 1 prevents refreshes & concurrent duplicates)
+        if (
+            $analytics->isEnabled()
+            && ($order['payment_status'] ?? '') === 'paid'
+            && (int) ($order['user_id'] ?? 0) === $user['id']
+        ) {
+            $orderRepo = new OrderRepository($this->db());
+            if ($orderRepo->claimPurchaseAnalyticsEvent((int) $order['id'], $user['id'])) {
+                $ga4Events[] = $analytics->buildPurchaseEvent($order, $items);
+            }
+        }
+
         $this->view('orders/show', [
-            'title' => 'Order ' . ($result['order']['order_number'] ?? '') . ' — TrailCart',
-            'order' => $result['order'],
-            'items' => $result['items'] ?? [],
+            'title' => 'Order ' . ($order['order_number'] ?? '') . ' — TrailCart',
+            'robotsMeta' => 'noindex, nofollow',
+            'ga4Events' => $ga4Events,
+            'pageScripts' => ['/assets/js/checkout.js'],
+            'order' => $order,
+            'items' => $items,
             'payment' => $result['payment'] ?? null,
             'gatewayConfigured' => $this->razorpayGateway()->isConfigured(),
             'errorStatus' => null,

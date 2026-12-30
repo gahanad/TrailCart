@@ -184,7 +184,11 @@ $canPay = !$checkoutCart->isEmpty() && !$checkoutCart->hasIssues;
                         <li class="flex gap-4 py-4 first:pt-0">
                             <img
                                 src="<?= e($item->imageUrl) ?>"
-                                alt="<?= e($item->productName) ?>"
+                                alt="<?= e($item->productName . ' — ' . $item->variantName) ?>"
+                                width="80"
+                                height="64"
+                                loading="lazy"
+                                decoding="async"
                                 class="h-16 w-20 shrink-0 rounded-lg object-cover bg-[#e8e3d9]"
                             >
                             <div class="flex-1 min-w-0">
