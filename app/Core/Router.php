@@ -10,7 +10,7 @@ use RuntimeException;
 class Router
 {
     /**
-     * @var array<string, array<string, callable|array{0: class-string, 1: string}>>
+     * @var array<string, array<string, array{handler: callable|array{0: class-string, 1: string}, middleware: list<class-string|callable>}>>
      */
     private array $routes = [
         'GET' => [],
@@ -19,18 +19,20 @@ class Router
 
     /**
      * @param callable|array{0: class-string, 1: string} $handler
+     * @param list<class-string|callable> $middleware
      */
-    public function get(string $uri, callable|array $handler): void
+    public function get(string $uri, callable|array $handler, array $middleware = []): void
     {
-        $this->addRoute('GET', $uri, $handler);
+        $this->addRoute('GET', $uri, $handler, $middleware);
     }
 
     /**
      * @param callable|array{0: class-string, 1: string} $handler
+     * @param list<class-string|callable> $middleware
      */
-    public function post(string $uri, callable|array $handler): void
+    public function post(string $uri, callable|array $handler, array $middleware = []): void
     {
-        $this->addRoute('POST', $uri, $handler);
+        $this->addRoute('POST', $uri, $handler, $middleware);
     }
 
     public function dispatch(string $method, string $uri): void
@@ -38,12 +40,20 @@ class Router
         $normalizedMethod = strtoupper($method);
         $normalizedPath = $this->normalizePath($uri);
 
-        $handler = $this->routes[$normalizedMethod][$normalizedPath] ?? null;
+        $route = $this->routes[$normalizedMethod][$normalizedPath] ?? null;
 
-        if ($handler === null) {
+        if ($route === null) {
             $this->sendNotFound();
             return;
         }
+
+        foreach ($route['middleware'] as $middlewareEntry) {
+            if (!$this->runMiddleware($middlewareEntry)) {
+                return;
+            }
+        }
+
+        $handler = $route['handler'];
 
         if (is_array($handler)) {
             [$controllerClass, $action] = $handler;
@@ -67,14 +77,40 @@ class Router
 
     /**
      * @param callable|array{0: class-string, 1: string} $handler
+     * @param list<class-string|callable> $middleware
      */
-    private function addRoute(string $method, string $uri, callable|array $handler): void
+    private function addRoute(string $method, string $uri, callable|array $handler, array $middleware): void
     {
         if (is_array($handler) && (count($handler) !== 2 || !is_string($handler[0]) || !is_string($handler[1]))) {
             throw new InvalidArgumentException('Array route handlers must be [ControllerClass, methodName].');
         }
 
-        $this->routes[$method][$this->normalizePath($uri)] = $handler;
+        $this->routes[$method][$this->normalizePath($uri)] = [
+            'handler' => $handler,
+            'middleware' => $middleware,
+        ];
+    }
+
+    /**
+     * @param class-string|callable $middleware
+     */
+    private function runMiddleware(string|callable $middleware): bool
+    {
+        if (is_callable($middleware)) {
+            return $middleware() !== false;
+        }
+
+        if (!class_exists($middleware)) {
+            throw new RuntimeException("Middleware class not found: {$middleware}");
+        }
+
+        $instance = new $middleware();
+
+        if (!method_exists($instance, 'handle')) {
+            throw new RuntimeException("Middleware missing handle() method: {$middleware}");
+        }
+
+        return $instance->handle() !== false;
     }
 
     private function normalizePath(string $uri): string
