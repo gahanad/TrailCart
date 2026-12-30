@@ -498,3 +498,90 @@ When a verified successful payment arrives after a reservation expires:
 1. Lock order, reservation, and variant rows (ascending ID order).
 2. If sufficient unreserved stock exists for **every** line item, safely reacquire and deduct physical stock, mark reservations `confirmed`, and confirm the order.
 3. Otherwise, **never** decrement stock below zero or steal another customer's active hold: preserve the captured payment (`payments.status = 'captured'`, `signature_verified = 1`), set `orders.payment_status = 'paid'`, and set `orders.order_status = 'manual_resolution'` for manual fulfillment or refund.
+
+## Analytics, SEO & Performance Optimization (Step 8)
+
+### Google Analytics 4 (Optional)
+
+Add an optional Measurement ID to `.env` (or OS environment):
+
+```env
+GA4_MEASUREMENT_ID=G-XXXXXXXXXX
+```
+
+#### Where to Obtain a GA4 Measurement ID
+1. Open [Google Analytics](https://analytics.google.com/) and select or create a **GA4 Property**.
+2. Go to **Admin → Data Streams → Web** and create/select your TrailCart web stream.
+3. Copy the **Measurement ID** (`G-` followed by alphanumeric characters).
+4. Paste it into `.env` as `GA4_MEASUREMENT_ID=G-...` (never commit real IDs or secrets).
+
+#### Behaviour When Disabled
+- If `GA4_MEASUREMENT_ID` is empty or fails validation (`/^G-[A-Z0-9]{4,20}$/`), TrailCart does **not** load `gtag.js` or `analytics.js`, does **not** expand CSP with Google Analytics origins, and emits zero JavaScript errors.
+- Checkout, cart, orders, and storefront browsing continue normally.
+
+#### Implemented Ecommerce Events (`INR`)
+
+| Event | Trigger | Source of Truth |
+| --- | --- | --- |
+| `view_item` | `GET /products/{slug}` | Database product & default active variant (`sku`, `price`, `currency: INR`) |
+| `add_to_cart` | After HTTP `200 { ok: true }` from `POST /api/cart/items` | Server-returned `added_item` payload from MySQL (client prices ignored) |
+| `begin_checkout` | `GET /checkout` with non-empty cart | Server-side `CartService::getCart()` |
+| `purchase` | First `GET /orders/{orderNumber}` by order **owner** when `payment_status = 'paid'` | Historical `orders` / `order_items` snapshots |
+
+#### Purchase Event Idempotency
+Migration `database/migrations/006_add_ga4_purchase_tracking.sql` adds `ga4_purchase_sent_at DATETIME NULL` to `orders`.
+`OrderRepository::claimPurchaseAnalyticsEvent()` performs an atomic conditional update:
+
+```sql
+UPDATE orders
+SET ga4_purchase_sent_at = NOW()
+WHERE id = :id
+  AND user_id = :user_id
+  AND payment_status = 'paid'
+  AND ga4_purchase_sent_at IS NULL
+LIMIT 1
+```
+
+- Only runs when **GA4 is enabled**, `payment_status === 'paid'`, and the authenticated viewer **owns** the order (admin views do not consume the customer's event).
+- Page refreshes return `rowCount() === 0` and never duplicate the event.
+- Concurrent requests serialize on the InnoDB row lock: strictly one request wins (`rowCount() === 1`).
+- Unverified/pending/failed orders and browser callbacks alone can never emit `purchase`.
+
+### SEO Implementation
+- `app/Services/SeoService.php` generates dynamic `<title>`, `<meta name="description">`, and clean `<link rel="canonical">` tags rooted at `APP_URL`.
+- Fail-safe `<meta name="robots">` defaults to `noindex, nofollow` in `public/views/layouts/main.php`. Public storefront routes (`/`, `/products`, `/products/{slug}`) explicitly opt in to `index, follow`. Auth, cart, checkout, orders, admin, and 404 pages remain `noindex, nofollow`.
+- Dynamic `GET /sitemap.xml` (`SeoController::sitemap()`) outputs valid XML containing `/`, `/products`, and active products only (with `<lastmod>`), excluding inactive products and admin/auth/cart/checkout/order/API routes.
+- Static `public/robots.txt` allows `/` and `/products`, disallows private/admin/API paths, and points to `/sitemap.xml`.
+
+### Product JSON-LD Structured Data
+- `SeoService::buildProductJsonLd()` emits Schema.org `Product` + `Offer` JSON-LD on product detail pages from real MySQL records (`@context`, `@type`, `name`, `description`, `image`, `url`, `category`, `sku`, `offers` with `priceCurrency: "INR"`, `price`, `availability`).
+- Never fabricates `brand`, `aggregateRating`, or `review`. Omits empty optional fields safely.
+- Uses `JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE` to prevent `</script>` XSS breakouts.
+
+### Image Optimization & Performance
+- All product SVGs in `public/assets/images/` (`600×450` viewBox) render with explicit `width="600" height="450"`, `decoding="async"`, and descriptive `alt` text to minimize CLS and improve accessibility.
+- Primary product detail image (`products/show.php`) and first above-the-fold catalogue card (`products/index.php`) use `loading="eager" fetchpriority="high"`; below-the-fold cards, cart, and checkout thumbnails use `loading="lazy"`.
+- `app/Services/MediaService.php` checks for sibling `.webp` files for local `.png`/`.jpg`/`.jpeg` assets and renders `<picture><source type="image/webp">` automatically while preserving original fallbacks. Existing SVG assets are untouched.
+- Feature JavaScript (`auth.js`, `products.js`, `cart.js`, `checkout.js`) is now loaded **per page** via `$pageScripts` instead of globally on every route.
+
+#### Local WebP Conversion Workflow (No Server Conversion Tools Required)
+This Windows PHP environment does not have `gd`, `imagick`, `cwebp`, `magick`, or `ffmpeg` installed. To optimize raster photos (such as `public/assets/images/miltonBottle.png`) to WebP for free:
+- **Browser (zero install):** Upload the PNG/JPEG to [Squoosh](https://squoosh.app/), select **WebP** (quality ~80), and save the sibling `.webp` file next to the original (e.g. `miltonBottle.webp`). TrailCart's `MediaService::webpAlternative()` will automatically serve it via `<picture>` with the PNG/JPEG as fallback.
+- **CLI (optional):** Install Google's official `libwebp` (`cwebp`) and run:
+  ```powershell
+  cwebp -q 80 public/assets/images/photo.png -o public/assets/images/photo.webp
+  ```
+
+### Running Step 8 Tests
+```powershell
+C:\xampp\php\php.exe -l config/analytics.php
+C:\xampp\php\php.exe "<scratch>/test_step8.php"
+```
+> **Note:** Real Razorpay TEST mode credentials and live GA4 Measurement IDs are not configured in this environment. Step 8 automated tests verify GA4 using a test Measurement ID (`G-TEST123456`) and inspect rendered `<script data-ga4-event>` payloads and `dataLayer` integration code; purchase idempotency is verified using controlled `paid` database fixtures and parallel MySQL processes.
+
+### Known Limitations (Step 8)
+- Live GA4 DebugView ingestion has not been verified because no real `GA4_MEASUREMENT_ID` is configured.
+- Real Razorpay payment callbacks/webhooks remain unverified because `RAZORPAY_*` keys are empty.
+- No server-side image resizing/WebP encoding pipeline is enabled locally (`gd`/`imagick`/`cwebp` absent).
+- Tailwind CSS continues to load from CDN (`cdn.tailwindcss.com`); production builds should compile a purged stylesheet in a future deployment step.
+- Step 8 does not include CI/CD or production deployment configuration.

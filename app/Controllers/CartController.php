@@ -20,6 +20,8 @@ class CartController extends Controller
 
         $this->view('cart/index', [
             'title' => 'Your Cart — TrailCart',
+            'robotsMeta' => 'noindex, nofollow',
+            'pageScripts' => ['/assets/js/cart.js'],
             'cart' => $cart,
         ]);
     }
@@ -65,10 +67,30 @@ class CartController extends Controller
             return;
         }
 
+        $addedItem = null;
+        $addedVariantId = is_numeric($variantId) ? (int) $variantId : 0;
+        $addedQty = is_numeric($quantity) ? max(1, (int) $quantity) : 1;
+
+        foreach ($result['cart']->items as $item) {
+            if ($item->variantId === $addedVariantId) {
+                $addedItem = [
+                    'item_id' => $item->sku,
+                    'item_name' => $item->productName,
+                    'item_category' => $item->category,
+                    'item_variant' => $item->variantName,
+                    'price' => round($item->unitPricePaise / 100, 2),
+                    'quantity' => $addedQty,
+                    'currency' => $result['cart']->currency,
+                ];
+                break;
+            }
+        }
+
         $this->json([
             'ok' => true,
             'message' => $result['message'] ?? 'Added to your cart.',
             'cart' => $result['cart']->toArray(),
+            'added_item' => $addedItem,
         ], $result['status']);
     }
 

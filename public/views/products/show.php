@@ -8,6 +8,7 @@ if (!defined('TRAILCART_VIEW')) {
 }
 
 use TrailCart\Models\Product;
+use TrailCart\Services\MediaService;
 
 /** @var Product|null $product */
 if ($product === null):
@@ -38,11 +39,22 @@ $defaultVariant = $variants[0] ?? null;
 
     <div class="grid gap-8 lg:grid-cols-12 lg:items-start">
         <div class="overflow-hidden rounded-2xl border border-[#ddd7cb] bg-[#e8e3d9] shadow-sm lg:col-span-6">
-            <img
-                src="<?= e($product->imageUrl()) ?>"
-                alt="<?= e($product->name) ?>"
-                class="aspect-[4/3] w-full object-cover"
-            >
+            <?php $webpUrl = MediaService::webpAlternative($product->imageUrl()); ?>
+            <picture>
+                <?php if ($webpUrl !== null): ?>
+                    <source srcset="<?= e($webpUrl) ?>" type="image/webp">
+                <?php endif; ?>
+                <img
+                    src="<?= e($product->imageUrl()) ?>"
+                    alt="<?= e($product->name . ' — ' . $product->category) ?>"
+                    width="600"
+                    height="450"
+                    loading="eager"
+                    fetchpriority="high"
+                    decoding="async"
+                    class="aspect-[4/3] w-full object-cover"
+                >
+            </picture>
         </div>
 
         <div class="rounded-2xl border border-[#ddd7cb] bg-white p-6 sm:p-8 shadow-sm lg:col-span-6" data-product-detail>

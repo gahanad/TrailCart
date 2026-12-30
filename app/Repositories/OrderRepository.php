@@ -84,7 +84,7 @@ class OrderRepository
             'SELECT id, user_id, order_number, subtotal, total_amount, currency,
                     shipping_name, shipping_phone, shipping_address_line,
                     shipping_city, shipping_state, shipping_postal_code,
-                    payment_status, order_status, created_at, updated_at
+                    payment_status, order_status, ga4_purchase_sent_at, created_at, updated_at
              FROM orders
              WHERE order_number = :order_number
              LIMIT 1'
@@ -104,7 +104,7 @@ class OrderRepository
             'SELECT id, user_id, order_number, subtotal, total_amount, currency,
                     shipping_name, shipping_phone, shipping_address_line,
                     shipping_city, shipping_state, shipping_postal_code,
-                    payment_status, order_status, created_at, updated_at
+                    payment_status, order_status, ga4_purchase_sent_at, created_at, updated_at
              FROM orders
              WHERE id = :id
              LIMIT 1'
@@ -124,7 +124,7 @@ class OrderRepository
             'SELECT id, user_id, order_number, subtotal, total_amount, currency,
                     shipping_name, shipping_phone, shipping_address_line,
                     shipping_city, shipping_state, shipping_postal_code,
-                    payment_status, order_status, created_at, updated_at
+                    payment_status, order_status, ga4_purchase_sent_at, created_at, updated_at
              FROM orders
              WHERE id = :id
              LIMIT 1
@@ -167,5 +167,30 @@ class OrderRepository
             'payment_status' => $paymentStatus,
             'order_status' => $orderStatus,
         ]);
+    }
+
+    /**
+     * Atomically marks a verified paid order as having emitted its GA4 purchase event.
+     *
+     * Uses a conditional UPDATE so InnoDB row-level locking guarantees at most one
+     * caller wins even under concurrent requests or repeated page refreshes.
+     */
+    public function claimPurchaseAnalyticsEvent(int $orderId, int $userId): bool
+    {
+        $stmt = $this->db->prepare(
+            "UPDATE orders
+             SET ga4_purchase_sent_at = NOW()
+             WHERE id = :id
+               AND user_id = :user_id
+               AND payment_status = 'paid'
+               AND ga4_purchase_sent_at IS NULL
+             LIMIT 1"
+        );
+        $stmt->execute([
+            'id' => $orderId,
+            'user_id' => $userId,
+        ]);
+
+        return $stmt->rowCount() === 1;
     }
 }

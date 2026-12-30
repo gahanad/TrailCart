@@ -8,6 +8,7 @@ if (!defined('TRAILCART_VIEW')) {
 }
 
 use TrailCart\Models\Product;
+use TrailCart\Services\MediaService;
 
 /** @var list<Product> $featuredProducts */
 $featured = isset($featuredProducts) && is_array($featuredProducts) ? $featuredProducts : [];
@@ -68,12 +69,21 @@ $currentUser = auth_user();
             <?php foreach ($featured as $product): ?>
                 <article class="group flex flex-col overflow-hidden rounded-2xl border border-[#ddd7cb] bg-white shadow-sm transition hover:shadow-md">
                     <a href="/products/<?= e($product->slug) ?>" class="block aspect-[4/3] overflow-hidden bg-[#e8e3d9]">
-                        <img
-                            src="<?= e($product->imageUrl()) ?>"
-                            alt="<?= e($product->name) ?>"
-                            loading="lazy"
-                            class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
-                        >
+                        <?php $webpUrl = MediaService::webpAlternative($product->imageUrl()); ?>
+                        <picture>
+                            <?php if ($webpUrl !== null): ?>
+                                <source srcset="<?= e($webpUrl) ?>" type="image/webp">
+                            <?php endif; ?>
+                            <img
+                                src="<?= e($product->imageUrl()) ?>"
+                                alt="<?= e($product->name . ' — ' . $product->category) ?>"
+                                width="600"
+                                height="450"
+                                loading="lazy"
+                                decoding="async"
+                                class="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                            >
+                        </picture>
                     </a>
                     <div class="flex flex-1 flex-col p-5">
                         <p class="text-xs font-semibold uppercase tracking-[0.16em] text-[#5d6560]"><?= e($product->category) ?></p>

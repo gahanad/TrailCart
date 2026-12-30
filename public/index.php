@@ -43,6 +43,7 @@ $dotenv = Dotenv::createImmutable($basePath);
 $dotenv->safeLoad();
 
 $appConfig = require $basePath . '/config/app.php';
+$analyticsConfig = require $basePath . '/config/analytics.php';
 
 date_default_timezone_set((string) $appConfig['timezone']);
 
@@ -54,7 +55,15 @@ if ($appConfig['debug'] === true) {
     error_reporting(E_ALL & ~E_DEPRECATED & ~E_STRICT);
 }
 
-// Baseline HTTP security headers
+// Baseline HTTP security headers (expand CSP strictly when GA4 is configured)
+$ga4Enabled = ($analyticsConfig['enabled'] ?? false) === true;
+$scriptSrc = "script-src 'self' https://cdn.tailwindcss.com https://checkout.razorpay.com"
+    . ($ga4Enabled ? ' https://www.googletagmanager.com' : '')
+    . " 'unsafe-inline'; ";
+$connectSrc = "connect-src 'self' https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com"
+    . ($ga4Enabled ? ' https://www.google-analytics.com https://*.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com' : '')
+    . '; ';
+
 header_remove('X-Powered-By');
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -62,12 +71,12 @@ header('Referrer-Policy: strict-origin-when-cross-origin');
 header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
 header(
     "Content-Security-Policy: default-src 'self'; "
-    . "script-src 'self' https://cdn.tailwindcss.com https://checkout.razorpay.com 'unsafe-inline'; "
+    . $scriptSrc
     . "style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; "
     . "font-src 'self' https://fonts.gstatic.com; "
     . "img-src 'self' data: https:; "
     . "frame-src https://api.razorpay.com https://checkout.razorpay.com; "
-    . "connect-src 'self' https://api.razorpay.com https://checkout.razorpay.com https://lumberjack.razorpay.com; "
+    . $connectSrc
     . "form-action 'self'; "
     . "frame-ancestors 'none'; "
     . "base-uri 'self'"

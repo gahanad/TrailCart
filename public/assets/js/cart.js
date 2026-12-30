@@ -124,7 +124,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const img = document.createElement('img');
         img.src = item.image_url || '/assets/images/product-placeholder.svg';
-        img.alt = item.product_name || 'TrailCart product';
+        img.alt = item.product_name
+            ? `${item.product_name}${item.variant_name ? ` — ${item.variant_name}` : ''}`
+            : 'TrailCart product';
+        img.width = 144;
+        img.height = 108;
+        img.loading = 'lazy';
+        img.decoding = 'async';
         img.className = 'h-full w-full object-cover';
         imageLink.appendChild(img);
 

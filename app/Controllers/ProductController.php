@@ -7,7 +7,9 @@ namespace TrailCart\Controllers;
 use TrailCart\Core\Controller;
 use TrailCart\Core\Database;
 use TrailCart\Repositories\ProductRepository;
+use TrailCart\Services\AnalyticsService;
 use TrailCart\Services\ProductService;
+use TrailCart\Services\SeoService;
 
 class ProductController extends Controller
 {
@@ -16,12 +18,20 @@ class ProductController extends Controller
     public function index(): void
     {
         $pageRaw = $_GET['page'] ?? '1';
-        $page = is_string($pageRaw) && ctype_digit($pageRaw) ? (int) $pageRaw : 1;
+        $page = is_string($pageRaw) && ctype_digit($pageRaw) ? max(1, (int) $pageRaw) : 1;
 
         $catalogue = $this->productService()->getCataloguePage($page);
+        $seo = new SeoService();
+        $resolvedPage = (int) ($catalogue['page'] ?? $page);
 
         $this->view('products/index', [
-            'title' => 'Shop Travel Gear — TrailCart',
+            'title' => $resolvedPage > 1
+                ? "Shop Travel Gear (Page {$resolvedPage}) — TrailCart"
+                : 'Shop Travel Gear — TrailCart',
+            'metaDescription' => 'Browse active TrailCart travel gear including trekking backpacks, camping lanterns, and insulated bottles with INR pricing.',
+            'canonicalUrl' => $seo->canonicalUrl('/products', $resolvedPage),
+            'robotsMeta' => 'index, follow',
+            'pageScripts' => [],
             'catalogue' => $catalogue,
         ]);
     }
@@ -31,16 +41,33 @@ class ProductController extends Controller
         $product = $this->productService()->getProductDetailsBySlug($slug);
 
         if ($product === null) {
-            http_response_code(404);
             $this->view('products/show', [
                 'title' => 'Product Not Found — TrailCart',
+                'metaDescription' => 'The requested product could not be found on TrailCart.',
+                'robotsMeta' => 'noindex, nofollow',
+                'pageScripts' => [],
                 'product' => null,
             ], 404);
             return;
         }
 
+        $seo = new SeoService();
+        $canonicalUrl = $seo->canonicalUrl('/products/' . rawurlencode($product->slug));
+        $analytics = AnalyticsService::fromConfig();
+
+        $ga4Events = [];
+        if ($analytics->isEnabled()) {
+            $ga4Events[] = $analytics->buildViewItemEvent($product);
+        }
+
         $this->view('products/show', [
             'title' => $product->name . ' — TrailCart',
+            'metaDescription' => $seo->metaDescription($product->description),
+            'canonicalUrl' => $canonicalUrl,
+            'robotsMeta' => 'index, follow',
+            'jsonLd' => $seo->buildProductJsonLd($product, $canonicalUrl),
+            'ga4Events' => $ga4Events,
+            'pageScripts' => ['/assets/js/products.js'],
             'product' => $product,
         ]);
     }

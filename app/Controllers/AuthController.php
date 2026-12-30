@@ -25,6 +25,8 @@ class AuthController extends Controller
 
         $this->view('auth/register', [
             'title' => 'Create Account — TrailCart',
+            'robotsMeta' => 'noindex, nofollow',
+            'pageScripts' => ['/assets/js/auth.js'],
             'errors' => [],
             'old' => ['name' => '', 'email' => ''],
         ]);
@@ -47,6 +49,8 @@ class AuthController extends Controller
         if (!$result['ok']) {
             $this->view('auth/register', [
                 'title' => 'Create Account — TrailCart',
+                'robotsMeta' => 'noindex, nofollow',
+                'pageScripts' => ['/assets/js/auth.js'],
                 'errors' => $result['errors'] ?? ['general' => 'Unable to register account.'],
                 'old' => [
                     'name' => trim($name),
@@ -69,6 +73,8 @@ class AuthController extends Controller
 
         $this->view('auth/login', [
             'title' => 'Sign In — TrailCart',
+            'robotsMeta' => 'noindex, nofollow',
+            'pageScripts' => ['/assets/js/auth.js'],
             'error' => null,
             'old' => ['email' => ''],
         ]);
@@ -85,6 +91,8 @@ class AuthController extends Controller
         if (!$result['ok']) {
             $this->view('auth/login', [
                 'title' => 'Sign In — TrailCart',
+                'robotsMeta' => 'noindex, nofollow',
+                'pageScripts' => ['/assets/js/auth.js'],
                 'error' => $result['error'] ?? 'Invalid email or password.',
                 'old' => ['email' => trim($email)],
             ], (int) ($result['status'] ?? 401));

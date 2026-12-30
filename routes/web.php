@@ -10,6 +10,7 @@ use TrailCart\Controllers\CheckoutController;
 use TrailCart\Controllers\HomeController;
 use TrailCart\Controllers\PaymentController;
 use TrailCart\Controllers\ProductController;
+use TrailCart\Controllers\SeoController;
 use TrailCart\Core\Router;
 use TrailCart\Middleware\AdminMiddleware;
 use TrailCart\Middleware\AuthMiddleware;
@@ -17,6 +18,7 @@ use TrailCart\Middleware\CsrfMiddleware;
 
 /** @var Router $router */
 $router->get('/', [HomeController::class, 'index']);
+$router->get('/sitemap.xml', [SeoController::class, 'sitemap']);
 
 // Public product catalogue routes
 $router->get('/products', [ProductController::class, 'index']);

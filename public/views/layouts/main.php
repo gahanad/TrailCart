@@ -8,8 +8,24 @@ if (!defined('TRAILCART_VIEW')) {
 }
 
 use TrailCart\Core\Session;
+use TrailCart\Services\AnalyticsService;
+use TrailCart\Services\SeoService;
 
 $pageTitle = isset($title) && is_string($title) ? $title : 'TrailCart';
+$pageMetaDescription = isset($metaDescription) && is_string($metaDescription) ? trim($metaDescription) : '';
+$pageCanonicalUrl = isset($canonicalUrl) && is_string($canonicalUrl) ? trim($canonicalUrl) : '';
+// Default fail-safe to noindex, nofollow so private/admin/error pages are never accidentally indexed.
+$pageRobotsMeta = isset($robotsMeta) && is_string($robotsMeta) && trim($robotsMeta) !== ''
+    ? trim($robotsMeta)
+    : 'noindex, nofollow';
+$pageJsonLd = isset($jsonLd) && is_array($jsonLd) ? $jsonLd : null;
+$pageGa4Events = isset($ga4Events) && is_array($ga4Events) ? $ga4Events : [];
+$scriptsToLoad = isset($pageScripts) && is_array($pageScripts) ? $pageScripts : [];
+
+$analytics = AnalyticsService::fromConfig();
+$ga4Enabled = $analytics->isEnabled();
+$ga4MeasurementId = $analytics->measurementId();
+
 $currentUser = auth_user();
 $cartCount = cart_badge_count();
 $flashSuccess = Session::getFlash('success');
@@ -21,7 +37,22 @@ $flashError = Session::getFlash('error');
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
+    <meta name="robots" content="<?= e($pageRobotsMeta) ?>">
+    <?php if ($pageMetaDescription !== ''): ?>
+        <meta name="description" content="<?= e($pageMetaDescription) ?>">
+    <?php endif; ?>
+    <?php if ($pageCanonicalUrl !== ''): ?>
+        <link rel="canonical" href="<?= e($pageCanonicalUrl) ?>">
+    <?php endif; ?>
     <title><?= e($pageTitle) ?></title>
+    <?php if ($pageJsonLd !== null): ?>
+        <script type="application/ld+json"><?= SeoService::encodeJsonLd($pageJsonLd) ?></script>
+    <?php endif; ?>
+    <?php if ($ga4Enabled): ?>
+        <meta name="ga4-measurement-id" content="<?= e($ga4MeasurementId) ?>">
+        <script async src="https://www.googletagmanager.com/gtag/js?id=<?= e($ga4MeasurementId) ?>"></script>
+        <script src="/assets/js/analytics.js" defer></script>
+    <?php endif; ?>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
@@ -108,13 +139,25 @@ $flashError = Session::getFlash('error');
     <footer class="border-t border-[#ddd7cb] bg-white/60">
         <div class="mx-auto flex max-w-6xl flex-col sm:flex-row items-center justify-between gap-2 px-4 sm:px-6 py-5 text-xs text-[#5d6560]">
             <span>&copy; <?= date('Y') ?> TrailCart. Engineered for the open trail.</span>
-            <span>Travel Gear E-Commerce Platform</span>
+            <div class="flex items-center gap-4">
+                <a href="/products" class="hover:text-[#1f3a2e] transition">Catalogue</a>
+                <a href="/sitemap.xml" class="hover:text-[#1f3a2e] transition">Sitemap</a>
+            </div>
         </div>
     </footer>
 
-    <script src="/assets/js/auth.js" defer></script>
-    <script src="/assets/js/products.js" defer></script>
-    <script src="/assets/js/cart.js" defer></script>
-    <script src="/assets/js/checkout.js" defer></script>
+    <?php if ($ga4Enabled && $pageGa4Events !== []): ?>
+        <?php foreach ($pageGa4Events as $eventPayload): ?>
+            <?php if (is_array($eventPayload)): ?>
+                <script type="application/json" data-ga4-event><?= AnalyticsService::encodeJson($eventPayload) ?></script>
+            <?php endif; ?>
+        <?php endforeach; ?>
+    <?php endif; ?>
+
+    <?php foreach (array_values(array_unique($scriptsToLoad)) as $scriptSrc): ?>
+        <?php if (is_string($scriptSrc) && $scriptSrc !== ''): ?>
+            <script src="<?= e($scriptSrc) ?>" defer></script>
+        <?php endif; ?>
+    <?php endforeach; ?>
 </body>
 </html>

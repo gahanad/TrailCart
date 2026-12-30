@@ -9,6 +9,7 @@ use TrailCart\Core\Controller;
 use TrailCart\Core\Database;
 use TrailCart\Repositories\ProductRepository;
 use TrailCart\Services\ProductService;
+use TrailCart\Services\SeoService;
 
 class HomeController extends Controller
 {
@@ -25,8 +26,14 @@ class HomeController extends Controller
             $featuredProducts = [];
         }
 
+        $seo = new SeoService();
+
         $this->view('home', [
             'title' => 'TrailCart — Travel Gear for the Open Trail',
+            'metaDescription' => 'Shop durable trekking backpacks, portable camping lanterns, and insulated travel bottles at TrailCart.',
+            'canonicalUrl' => $seo->canonicalUrl('/'),
+            'robotsMeta' => 'index, follow',
+            'pageScripts' => [],
             'featuredProducts' => $featuredProducts,
         ]);
     }
