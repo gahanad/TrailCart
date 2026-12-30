@@ -9,15 +9,21 @@ use PDOException;
 use TrailCart\Models\CartItem;
 use TrailCart\Repositories\OrderRepository;
 use TrailCart\Repositories\PaymentRepository;
+use TrailCart\Repositories\StockReservationRepository;
 
 class OrderService
 {
+    private InventoryReservationService $reservationService;
+
     public function __construct(
         private readonly PDO $db,
         private readonly OrderRepository $orders,
         private readonly PaymentRepository $payments,
-        private readonly CartService $cartService
+        private readonly CartService $cartService,
+        ?InventoryReservationService $reservationService = null
     ) {
+        $this->reservationService = $reservationService
+            ?? new InventoryReservationService($db, new StockReservationRepository($db), $orders);
     }
 
     /**
@@ -58,62 +64,109 @@ class OrderService
             ];
         }
 
-        $subtotalPaise = 0;
+        $variantQuantities = [];
         foreach ($cart->items as $item) {
-            $subtotalPaise += $item->unitPricePaise * $item->quantity;
+            $variantQuantities[$item->variantId] = $item->quantity;
         }
-        $totalPaise = $subtotalPaise;
-
-        if ($totalPaise <= 0) {
-            return [
-                'ok' => false,
-                'status' => 422,
-                'error' => 'Order total must be greater than zero.',
-            ];
-        }
+        ksort($variantQuantities, SORT_NUMERIC);
 
         $shipping = $shippingValidation['data'];
         $orderNumber = $this->generateOrderNumber();
 
-        $this->db->beginTransaction();
         try {
-            $orderId = $this->orders->createOrder([
-                'user_id' => $userId,
-                'order_number' => $orderNumber,
-                'subtotal' => CartItem::formatDecimal($subtotalPaise),
-                'total_amount' => CartItem::formatDecimal($totalPaise),
-                'currency' => 'INR',
-                'shipping_name' => $shipping['shipping_name'],
-                'shipping_phone' => $shipping['shipping_phone'],
-                'shipping_address_line' => $shipping['shipping_address_line'],
-                'shipping_city' => $shipping['shipping_city'],
-                'shipping_state' => $shipping['shipping_state'],
-                'shipping_postal_code' => $shipping['shipping_postal_code'],
-            ]);
+            return InventoryReservationService::runWithDeadlockRetry(function () use (
+                $userId,
+                $orderNumber,
+                $shipping,
+                $variantQuantities
+            ): array {
+                $this->db->beginTransaction();
+                try {
+                    // Lock all relevant product_variants rows in strict ascending ID order
+                    $lockResult = $this->reservationService->lockAndValidateAvailability($variantQuantities);
+                    if (!$lockResult['ok']) {
+                        $this->db->rollBack();
+                        return [
+                            'ok' => false,
+                            'status' => $lockResult['status'],
+                            'error' => $lockResult['error'] ?? 'Unable to reserve inventory.',
+                        ];
+                    }
 
-            foreach ($cart->items as $item) {
-                $linePaise = $item->unitPricePaise * $item->quantity;
-                $this->orders->createOrderItem([
-                    'order_id' => $orderId,
-                    'variant_id' => $item->variantId,
-                    'product_name' => $item->productName,
-                    'variant_name' => $item->variantName,
-                    'sku' => $item->sku,
-                    'unit_price' => CartItem::formatDecimal($item->unitPricePaise),
-                    'quantity' => $item->quantity,
-                    'line_total' => CartItem::formatDecimal($linePaise),
-                ]);
-            }
+                    $lockedVariants = $lockResult['variants'];
+                    $subtotalPaise = 0;
+                    $lineSnapshots = [];
 
-            $this->db->commit();
+                    foreach ($variantQuantities as $variantId => $qty) {
+                        $row = $lockedVariants[$variantId];
+                        $unitPaise = CartService::decimalToPaise((string) $row['price']);
+                        $linePaise = $unitPaise * $qty;
+                        $subtotalPaise += $linePaise;
 
-            $created = $this->orders->findById($orderId);
+                        $lineSnapshots[] = [
+                            'variant_id' => $variantId,
+                            'product_name' => (string) $row['product_name'],
+                            'variant_name' => (string) $row['variant_name'],
+                            'sku' => (string) $row['sku'],
+                            'unit_price' => CartItem::formatDecimal($unitPaise),
+                            'quantity' => $qty,
+                            'line_total' => CartItem::formatDecimal($linePaise),
+                        ];
+                    }
 
-            return [
-                'ok' => true,
-                'status' => 201,
-                'order' => $created ?? ['id' => $orderId, 'order_number' => $orderNumber],
-            ];
+                    $totalPaise = $subtotalPaise;
+                    if ($totalPaise <= 0) {
+                        $this->db->rollBack();
+                        return [
+                            'ok' => false,
+                            'status' => 422,
+                            'error' => 'Order total must be greater than zero.',
+                        ];
+                    }
+
+                    $orderId = $this->orders->createOrder([
+                        'user_id' => $userId,
+                        'order_number' => $orderNumber,
+                        'subtotal' => CartItem::formatDecimal($subtotalPaise),
+                        'total_amount' => CartItem::formatDecimal($totalPaise),
+                        'currency' => 'INR',
+                        'shipping_name' => $shipping['shipping_name'],
+                        'shipping_phone' => $shipping['shipping_phone'],
+                        'shipping_address_line' => $shipping['shipping_address_line'],
+                        'shipping_city' => $shipping['shipping_city'],
+                        'shipping_state' => $shipping['shipping_state'],
+                        'shipping_postal_code' => $shipping['shipping_postal_code'],
+                    ]);
+
+                    foreach ($lineSnapshots as $snapshot) {
+                        $this->orders->createOrderItem(['order_id' => $orderId] + $snapshot);
+                    }
+
+                    if (!$this->reservationService->reserveForOrder($orderId, $variantQuantities)) {
+                        $this->db->rollBack();
+                        return [
+                            'ok' => false,
+                            'status' => 409,
+                            'error' => 'Unable to reserve requested stock. Please review your cart.',
+                        ];
+                    }
+
+                    $this->db->commit();
+
+                    $created = $this->orders->findById($orderId);
+
+                    return [
+                        'ok' => true,
+                        'status' => 201,
+                        'order' => $created ?? ['id' => $orderId, 'order_number' => $orderNumber],
+                    ];
+                } catch (PDOException $e) {
+                    if ($this->db->inTransaction()) {
+                        $this->db->rollBack();
+                    }
+                    throw $e;
+                }
+            });
         } catch (PDOException $e) {
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();

@@ -2,7 +2,7 @@
 
 Mobile-first travel gear e-commerce web application built with **PHP 8.2+**, **MySQL 8+**, **PDO**, **Composer**, and a lightweight **custom MVC** architecture (PSR-12, PSR-4).
 
-> **Current Status:** Step 5 — Checkout, order snapshots, Razorpay TEST mode API integration, HMAC-SHA256 payment verification, and idempotent webhook handling (Steps 1–4 completed and validated; live TEST-mode Razorpay API calls pending your `rzp_test_` keys in `.env`).
+> **Current Status:** Step 6 — Inventory reservation, MySQL InnoDB row-level concurrency control, automatic expiry of unpaid reservations, and safe late-payment handling (Steps 1–5 implemented; live Razorpay TEST-mode API calls pending `rzp_test_` keys in `.env`).
 
 ## Directory Structure
 
@@ -23,10 +23,12 @@ trailcart/
       CartItem.php
       Product.php
       ProductVariant.php
+      StockReservation.php
       User.php
     Services/
       AuthService.php
       CartService.php
+      InventoryReservationService.php
       OrderService.php
       PaymentGatewayInterface.php
       PaymentService.php
@@ -37,6 +39,7 @@ trailcart/
       OrderRepository.php
       PaymentRepository.php
       ProductRepository.php
+      StockReservationRepository.php
     Middleware/
       AdminMiddleware.php
       AuthMiddleware.php
@@ -58,6 +61,7 @@ trailcart/
       001_create_initial_schema.sql
       002_create_auth_rate_limits.sql
       003_add_checkout_snapshot_columns.sql
+      004_update_reservations_and_order_statuses.sql
     seeds/
       001_seed_initial_data.sql
   public/
@@ -94,6 +98,7 @@ trailcart/
     web.php
   scripts/
     create_admin.php
+    expire_reservations.php
   storage/
     logs/
     cache/
@@ -103,6 +108,7 @@ trailcart/
     STEP3_VALIDATION.md
     STEP4_VALIDATION.md
     STEP5_VALIDATION.md
+    STEP6_VALIDATION.md
   .env.example
   .gitignore
   composer.json
@@ -451,3 +457,44 @@ An attempt to install `razorpay/razorpay` (2.9.4) via Composer failed on this Wi
 - Never trust browser-supplied prices, totals, payment status, or order ownership.
 - `AuthMiddleware` + `AuthController` validate intended redirect paths (internal `/...` only, rejecting `//...`) to prevent open redirects.
 - CSP allows `https://checkout.razorpay.com`, `https://api.razorpay.com`, and `https://lumberjack.razorpay.com` for Razorpay Checkout modal & requests.
+
+## Inventory Reservation, Concurrency & Auto-Expiry (Step 6)
+
+### Inventory Model (`product_variants`)
+No duplicate stock columns were introduced:
+- `stock_quantity` — **physical stock** on hand.
+- `reserved_quantity` — **reserved stock** held by active unpaid checkout orders.
+- **Available stock** = `stock_quantity - reserved_quantity` (enforced `>= 0` by MySQL `CHECK (reserved_quantity <= stock_quantity)`).
+
+### Reservation Lifecycle (`stock_reservations`)
+Migration `004_update_reservations_and_order_statuses.sql` evolves `status` to `('active', 'confirmed', 'released', 'expired')`, adds `reserved_at`, `released_at`, `confirmed_at`, adds `UNIQUE (order_id, variant_id)`, and adds `'manual_resolution'` to `orders.order_status`.
+
+| Event | `stock_quantity` | `reserved_quantity` | Reservation Status | Order Status |
+| --- | --- | --- | --- | --- |
+| Checkout submitted | unchanged | `+qty` | `active` (expires in 15 min) | `pending` |
+| Verified payment (before expiry) | `-qty` | `-qty` | `confirmed` (`confirmed_at`) | `confirmed` |
+| Unpaid reservation expired | unchanged | `-qty` | `expired` (`released_at`) | `cancelled` |
+| Late payment (stock available) | `-qty` | unchanged | `confirmed` (`confirmed_at`) | `confirmed` |
+| Late payment (stock unavailable) | unchanged | unchanged | remains `expired` | `manual_resolution` |
+
+### Concurrency & Deadlock Strategy
+- `OrderService::createPendingOrderFromCart()` locks all involved `product_variants` rows in **strict ascending ID order** using `SELECT ... FOR UPDATE`, validates active status and available stock, creates order/items/reservations, increments `reserved_quantity`, and commits **before** calling Razorpay.
+- **No database locks or transactions are held during external Razorpay HTTP requests.**
+- Both `PaymentService::verifyCheckoutCallback()` and `PaymentService::handleWebhook()` call the shared `InventoryReservationService::confirmForPaidOrder()` method so confirmation runs exactly once.
+- `InventoryReservationService::runWithDeadlockRetry()` retries transient MySQL deadlock (`1213`) and lock wait timeout (`1205`) errors up to 3 times with jittered backoff.
+
+### Expiry CLI Command
+```powershell
+C:\xampp\php\php.exe scripts/expire_reservations.php
+```
+- CLI-only (`403` if invoked over HTTP).
+- Uses per-order transactions and `SELECT ... FOR UPDATE SKIP LOCKED` so concurrent workers never double-release the same reservation.
+- Skips already-confirmed reservations and orders with verified captured/authorized payments.
+- Logs sanitized summary lines to `storage/logs/app.log` (zero secrets).
+- Schedule via Windows Task Scheduler (every 1–5 minutes) or cron (`* * * * * php /path/to/scripts/expire_reservations.php`).
+
+### Late-Payment Policy
+When a verified successful payment arrives after a reservation expires:
+1. Lock order, reservation, and variant rows (ascending ID order).
+2. If sufficient unreserved stock exists for **every** line item, safely reacquire and deduct physical stock, mark reservations `confirmed`, and confirm the order.
+3. Otherwise, **never** decrement stock below zero or steal another customer's active hold: preserve the captured payment (`payments.status = 'captured'`, `signature_verified = 1`), set `orders.payment_status = 'paid'`, and set `orders.order_status = 'manual_resolution'` for manual fulfillment or refund.

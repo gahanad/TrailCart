@@ -9,16 +9,22 @@ use PDOException;
 use TrailCart\Repositories\CartRepository;
 use TrailCart\Repositories\OrderRepository;
 use TrailCart\Repositories\PaymentRepository;
+use TrailCart\Repositories\StockReservationRepository;
 
 class PaymentService
 {
+    private InventoryReservationService $reservationService;
+
     public function __construct(
         private readonly PDO $db,
         private readonly OrderRepository $orders,
         private readonly PaymentRepository $payments,
         private readonly CartRepository $carts,
-        private readonly PaymentGatewayInterface $gateway
+        private readonly PaymentGatewayInterface $gateway,
+        ?InventoryReservationService $reservationService = null
     ) {
+        $this->reservationService = $reservationService
+            ?? new InventoryReservationService($db, new StockReservationRepository($db), $orders);
     }
 
     /**
@@ -197,64 +203,99 @@ class PaymentService
         }
 
         $gatewayStatus = strtolower((string) $fetched['status']);
+        $paymentId = (int) $paymentRow['id'];
 
-        $this->db->beginTransaction();
         try {
-            $paymentId = (int) $paymentRow['id'];
+            return InventoryReservationService::runWithDeadlockRetry(function () use (
+                $orderId,
+                $paymentId,
+                $razorpayPaymentId,
+                $gatewayStatus
+            ): array {
+                $this->db->beginTransaction();
+                try {
+                    $lockedOrder = $this->orders->lockByIdForUpdate($orderId);
+                    if ($lockedOrder === null) {
+                        $this->db->rollBack();
+                        return ['ok' => false, 'status' => 404, 'error' => 'Order not found.'];
+                    }
 
-            if ($gatewayStatus === 'captured') {
-                $this->payments->updatePaymentOutcome($paymentId, $razorpayPaymentId, 'captured', true);
-                $this->orders->updateStatuses($orderId, 'paid', 'confirmed');
-                $this->clearOwnerCart((int) $order['user_id']);
-                $this->db->commit();
+                    // Idempotent guard if concurrent webhook/callback already finalized this order
+                    if ((string) $lockedOrder['payment_status'] === 'paid') {
+                        $this->db->commit();
+                        return [
+                            'ok' => true,
+                            'status' => 200,
+                            'payment_status' => 'paid',
+                            'order_status' => (string) $lockedOrder['order_status'],
+                            'already_paid' => true,
+                            'message' => 'Payment has already been verified.',
+                        ];
+                    }
 
-                return [
-                    'ok' => true,
-                    'status' => 200,
-                    'payment_status' => 'paid',
-                    'order_status' => 'confirmed',
-                    'message' => 'Payment verified and order confirmed.',
-                ];
-            }
+                    if ($gatewayStatus === 'captured') {
+                        $outcome = $this->confirmPaidOrderLocked($lockedOrder, $paymentId, $razorpayPaymentId);
+                        $this->db->commit();
 
-            if ($gatewayStatus === 'authorized') {
-                $this->payments->updatePaymentOutcome($paymentId, $razorpayPaymentId, 'authorized', true);
-                $this->orders->updateStatuses($orderId, 'authorized', (string) $order['order_status']);
-                $this->db->commit();
+                        $isManual = $outcome['order_status'] === 'manual_resolution';
 
-                return [
-                    'ok' => true,
-                    'status' => 200,
-                    'payment_status' => 'authorized',
-                    'order_status' => (string) $order['order_status'],
-                    'message' => 'Payment is authorized and awaiting capture.',
-                ];
-            }
+                        return [
+                            'ok' => true,
+                            'status' => 200,
+                            'payment_status' => 'paid',
+                            'order_status' => $outcome['order_status'],
+                            'reservation_outcome' => $outcome['reservation_outcome'],
+                            'message' => $isManual
+                                ? 'Payment verified, but stock could not be re-allocated automatically. Flagged for manual resolution.'
+                                : 'Payment verified and order confirmed.',
+                        ];
+                    }
 
-            if ($gatewayStatus === 'failed') {
-                $this->payments->updatePaymentOutcome($paymentId, $razorpayPaymentId, 'failed', true);
-                $this->orders->updateStatuses($orderId, 'failed', 'pending');
-                $this->db->commit();
+                    if ($gatewayStatus === 'authorized') {
+                        $this->payments->updatePaymentOutcome($paymentId, $razorpayPaymentId, 'authorized', true);
+                        $this->orders->updateStatuses($orderId, 'authorized', (string) $lockedOrder['order_status']);
+                        $this->db->commit();
 
-                return [
-                    'ok' => false,
-                    'status' => 402,
-                    'payment_status' => 'failed',
-                    'order_status' => 'pending',
-                    'error' => 'Payment failed. You may retry payment from your order page.',
-                ];
-            }
+                        return [
+                            'ok' => true,
+                            'status' => 200,
+                            'payment_status' => 'authorized',
+                            'order_status' => (string) $lockedOrder['order_status'],
+                            'message' => 'Payment is authorized and awaiting capture.',
+                        ];
+                    }
 
-            $this->payments->updatePaymentOutcome($paymentId, $razorpayPaymentId, 'pending', true);
-            $this->db->commit();
+                    if ($gatewayStatus === 'failed') {
+                        $this->payments->updatePaymentOutcome($paymentId, $razorpayPaymentId, 'failed', true);
+                        $this->orders->updateStatuses($orderId, 'failed', (string) $lockedOrder['order_status']);
+                        $this->db->commit();
 
-            return [
-                'ok' => true,
-                'status' => 200,
-                'payment_status' => 'pending',
-                'order_status' => (string) $order['order_status'],
-                'message' => 'Payment is still pending confirmation.',
-            ];
+                        return [
+                            'ok' => false,
+                            'status' => 402,
+                            'payment_status' => 'failed',
+                            'order_status' => (string) $lockedOrder['order_status'],
+                            'error' => 'Payment failed. You may retry payment from your order page.',
+                        ];
+                    }
+
+                    $this->payments->updatePaymentOutcome($paymentId, $razorpayPaymentId, 'pending', true);
+                    $this->db->commit();
+
+                    return [
+                        'ok' => true,
+                        'status' => 200,
+                        'payment_status' => 'pending',
+                        'order_status' => (string) $lockedOrder['order_status'],
+                        'message' => 'Payment is still pending confirmation.',
+                    ];
+                } catch (PDOException $e) {
+                    if ($this->db->inTransaction()) {
+                        $this->db->rollBack();
+                    }
+                    throw $e;
+                }
+            });
         } catch (PDOException $e) {
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
@@ -369,7 +410,7 @@ class PaymentService
                 return ['ok' => true, 'status' => 200, 'message' => 'No matching local payment record.'];
             }
 
-            $order = $this->orders->findById((int) $paymentRow['order_id']);
+            $order = $this->orders->lockByIdForUpdate((int) $paymentRow['order_id']);
             if ($order === null) {
                 $this->payments->updateWebhookEventStatus($webhookRowId, 'ignored', 'Parent order missing');
                 $this->db->commit();
@@ -393,9 +434,7 @@ class PaymentService
             // Never downgrade an already paid order
             if ($currentPaymentStatus !== 'paid') {
                 if ($eventType === 'payment.captured' || $eventType === 'order.paid') {
-                    $this->payments->updatePaymentOutcome($paymentId, $rzpPaymentId, 'captured', true);
-                    $this->orders->updateStatuses($orderId, 'paid', 'confirmed');
-                    $this->clearOwnerCart((int) $order['user_id']);
+                    $this->confirmPaidOrderLocked($order, $paymentId, $rzpPaymentId);
                 } elseif ($eventType === 'payment.authorized') {
                     $this->payments->updatePaymentOutcome($paymentId, $rzpPaymentId, 'authorized', true);
                     if ($currentPaymentStatus !== 'authorized') {
@@ -403,7 +442,7 @@ class PaymentService
                     }
                 } elseif ($eventType === 'payment.failed' && $currentPaymentStatus !== 'authorized') {
                     $this->payments->updatePaymentOutcome($paymentId, $rzpPaymentId, 'failed', true);
-                    $this->orders->updateStatuses($orderId, 'failed', 'pending');
+                    $this->orders->updateStatuses($orderId, 'failed', (string) $order['order_status']);
                 }
             }
 
@@ -419,6 +458,30 @@ class PaymentService
             $this->logError('webhook', (string) $e->getCode());
             return ['ok' => false, 'status' => 500, 'error' => 'Webhook processing error.'];
         }
+    }
+
+    /**
+     * Shared transactional finalization path for verified captured payments used by
+     * both checkout callback verification and webhooks.
+     *
+     * @param array<string, mixed> $lockedOrder
+     * @return array{order_status: string, reservation_outcome: string}
+     */
+    private function confirmPaidOrderLocked(array $lockedOrder, int $paymentId, ?string $rzpPaymentId): array
+    {
+        $orderId = (int) $lockedOrder['id'];
+        $outcome = $this->reservationService->confirmForPaidOrder($orderId);
+
+        $targetOrderStatus = $outcome === 'manual_resolution' ? 'manual_resolution' : 'confirmed';
+
+        $this->payments->updatePaymentOutcome($paymentId, $rzpPaymentId, 'captured', true);
+        $this->orders->updateStatuses($orderId, 'paid', $targetOrderStatus);
+        $this->clearOwnerCart((int) $lockedOrder['user_id']);
+
+        return [
+            'order_status' => $targetOrderStatus,
+            'reservation_outcome' => $outcome,
+        ];
     }
 
     private function clearOwnerCart(int $userId): void

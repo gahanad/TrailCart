@@ -50,12 +50,16 @@ $badgeClass = match ($paymentStatus) {
             <div>
                 <p class="text-xs font-semibold uppercase tracking-[0.22em] text-[#c47d3b]">Order Confirmation</p>
                 <h1 class="mt-2 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#1f3a2e]">
-                    <?php if ($paymentStatus === 'paid'): ?>
+                    <?php if ($paymentStatus === 'paid' && $orderStatus === 'manual_resolution'): ?>
+                        Payment Received — Manual Fulfillment Review
+                    <?php elseif ($paymentStatus === 'paid'): ?>
                         Payment Verified &amp; Order Confirmed
                     <?php elseif ($paymentStatus === 'authorized'): ?>
                         Payment Authorized — Awaiting Capture
                     <?php elseif ($paymentStatus === 'failed'): ?>
                         Payment Failed
+                    <?php elseif ($orderStatus === 'cancelled'): ?>
+                        Order Reservation Expired
                     <?php else: ?>
                         Order Created — Payment Pending
                     <?php endif; ?>
@@ -81,6 +85,12 @@ $badgeClass = match ($paymentStatus) {
             aria-live="polite"
             class="hidden mt-6 rounded-xl border px-4 py-3 text-sm font-medium"
         ></div>
+
+        <?php if ($orderStatus === 'manual_resolution'): ?>
+            <div role="alert" class="mt-6 rounded-xl border border-[#e3c29b] bg-[#fcf6ed] px-4 py-3 text-sm text-[#7a4b17]">
+                Your payment was verified successfully, but stock ran out after your reservation expired. Our team has flagged this order for manual fulfillment or a full refund — your payment is safely recorded.
+            </div>
+        <?php endif; ?>
 
         <div class="mt-6 grid gap-6 sm:grid-cols-2">
             <div class="rounded-xl bg-[#f5f3ee] p-4">
