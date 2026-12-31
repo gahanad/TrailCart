@@ -1,0 +1,57 @@
+# TrailCart — InfinityFree Deployment-Only Root .htaccess Template
+#
+# PURPOSE:
+#   InfinityFree fixes the document root to /htdocs/ and does not let you point
+#   the web root directly at public/. Place this file at /htdocs/.htaccess ONLY
+#   on InfinityFree (rename from htdocs.htaccess to .htaccess when uploading).
+#   Keep public/.htaccess unchanged.
+#
+# REQUIRED APACHE MODULES:
+#   - mod_rewrite (for internal routing to public/ and blocking private paths)
+#   - mod_authz_core (Apache 2.4+ Require all denied) with Apache 2.2 fallback
+#   - Core Options support (-Indexes -MultiViews); if the host disallows Options
+#     in .htaccess (causing HTTP 500), comment out the Options line below.
+
+Options -Indexes -MultiViews
+
+# Deny direct HTTP access to hidden files (.env, .git, .htaccess) and sensitive extensions
+<FilesMatch "(^\.|\.(env|sql|log|ini|json|lock|md|phar|bak|swp|dist|yml|yaml|sh|bat|ps1)$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # 1. Block all dot-prefixed path segments (.env, .git, .github, etc.)
+    RewriteRule (^|/)\. - [F,L]
+
+    # 2. Block direct HTTP access to all private application directories
+    RewriteRule ^(app|config|database|deploy|docs|node_modules|resources|routes|scripts|storage|tests|vendor)(/|$) - [F,L,NC]
+
+    # 3. Block direct access to view templates and any PHP files inside asset directories
+    RewriteRule ^(public/)?views(/|$) - [F,L,NC]
+    RewriteRule ^(public/)?assets/.*\.php$ - [F,L,NC]
+
+    # 4. Block direct client requests for any .php file except /public/index.php.
+    #    Checks ENV:REDIRECT_STATUS so pass-2 internal rewrites to public/index.php are never blocked.
+    RewriteCond %{ENV:REDIRECT_STATUS} ^$
+    RewriteCond %{THE_REQUEST} !^[A-Z]+\s/+public/index\.php[\s?] [NC]
+    RewriteRule \.php$ - [F,L,NC]
+
+    # 5. Stop immediately once internally rewritten into public/ (prevents rewrite loops)
+    RewriteRule ^public/ - [L]
+
+    # 6. Serve existing public static assets directly (e.g. /assets/css/app.css, /robots.txt)
+    #    Uses $1 (path without query string) so ?v=... cache-busting works cleanly.
+    RewriteCond %{DOCUMENT_ROOT}/public/$1 -f
+    RewriteRule ^(.+)$ public/$1 [L]
+
+    # 7. Route all remaining application requests internally through public/index.php
+    RewriteRule ^ public/index.php [QSA,L]
+</IfModule>
