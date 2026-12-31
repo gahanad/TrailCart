@@ -1,255 +1,365 @@
-# TrailCart
+<div align="center">
 
-![TrailCart CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)
+  <img src="public/assets/images/trailcart-logo.png" alt="TrailCart Logo" width="220" />
 
-A production-oriented, responsive travel gear e-commerce **web application** built from scratch with **PHP 8.2+**, **MySQL 8.0+ (InnoDB)**, **PDO**, **Composer**, **Tailwind CSS v3**, and a lightweight **custom MVC** architecture — without Laravel or heavy frontend frameworks.
+  <h1>TrailCart</h1>
 
-> **Project Status:** Core application, security hardening, portable CLI migration runner, local Tailwind CSS build, strict CSP, responsive browser verification (`28/28` across `375px`–`1366px`), and isolated automated test suite (**318+ assertions passing**, see [Test Results](#automated-testing)) are complete. Real Razorpay TEST/live gateway transactions, remote GitHub Actions execution, and live hosting deployment remain pending (see [Current Limitations](#current-limitations)).
+  <p><strong>Gear up. Get out. Go further.</strong></p>
 
----
+  <p>
+    A mobile-first travel and outdoor gear e-commerce web application built from scratch with
+    <strong>PHP 8.2+</strong>, <strong>MySQL / MariaDB</strong>, and a custom MVC architecture —
+    focused on real-world backend reliability, transaction-safe inventory, and secure payment verification workflows.
+  </p>
 
-## Problem Statement & Objectives
+  <p>
+    <a href="https://trailcart.free.nf"><strong>Live Demo</strong></a> ·
+    <a href="https://github.com/gahanad/TrailCart"><strong>GitHub Repository</strong></a> ·
+    <a href="#backend-engineering--the-interesting-part"><strong>Backend Engineering</strong></a> ·
+    <a href="#local-setup"><strong>Local Setup</strong></a> ·
+    <a href="docs/ARCHITECTURE.md"><strong>Architecture Docs</strong></a>
+  </p>
 
-Most student and portfolio e-commerce demos rely on frameworks that hide critical backend mechanics — or cut corners on pricing integrity, payment verification, and concurrent inventory safety.
+  <p>
+    <a href="https://github.com/gahanad/TrailCart/actions/workflows/ci.yml">
+      <img src="https://github.com/gahanad/TrailCart/actions/workflows/ci.yml/badge.svg" alt="TrailCart CI" />
+    </a>
+  </p>
 
-**TrailCart** was engineered to solve real-world e-commerce backend problems explicitly:
-- **Zero client trust:** Authoritative prices, subtotals, totals, and stock availability are always computed server-side from MySQL using integer-paise arithmetic.
-- **Race-condition-safe inventory:** Transactional `SELECT ... FOR UPDATE` row locking in deterministic ascending ID order prevents overselling the last unit under concurrent checkouts.
-- **Decoupled, verifiable payments:** Order status and payment status are tracked separately; payments require server-side HMAC-SHA256 verification and idempotent webhook processing.
-- **Clean custom MVC:** Demonstrates OOP, PSR-4 autoloading, middleware pipelines, Service/Repository separation, secure sessions, CSRF protection, and portable SQL migrations without framework magic.
-
----
-
-## Main Features
-
-### Customer Storefront
-- Responsive hero homepage with curated featured gear (`GET /`)
-- Paginated product catalogue (`GET /products`) and product detail pages (`GET /products/{slug}`)
-- Dynamic ES6+ variant selector (updates price, SKU, attributes, and real-time available stock)
-- Persistent shopping cart (`GET /cart` + JSON Fetch API `/api/cart*`) supporting guest session carts, authenticated DB carts, and automatic cart merge on login
-- Authenticated checkout (`GET /checkout`) with server-side validation, 15-minute inventory reservation, and immutable order/address/item snapshots
-- Order confirmation & status tracking (`GET /orders/{orderNumber}`) restricted to order owner or admin
-
-### Payments & Reservations
-- Razorpay REST API v1 integration (`TEST MODE` only; `rzp_live_` keys strictly blocked)
-- Reusable pending Razorpay order attempts to avoid duplicate gateway orders
-- Server-side HMAC-SHA256 verification for both checkout callbacks and raw-body webhooks (`POST /api/webhooks/razorpay`)
-- Idempotent `webhook_events` tracking (`UNIQUE(gateway, event_id)`)
-- Transactional inventory reservations with CLI auto-expiry (`scripts/expire_reservations.php`) using `FOR UPDATE SKIP LOCKED`
-- Explicit late-payment policy (safe stock reacquisition or `manual_resolution` review — never silent oversell or discarded payment)
-
-### Admin Operations (`AuthMiddleware` + `AdminMiddleware`)
-- Operational dashboard (`GET /admin`) using 3 aggregated SQL queries (zero N+1)
-- Product management (`GET /admin/products`, create/edit/deactivate — preserves historical orders)
-- Order management (`GET /admin/orders`, paginated filters, detail view with immutable snapshots, audited status transitions)
-- Inventory monitoring & audited physical stock adjustments (`GET /admin/inventory`, never allows editing `reserved_quantity` directly)
-- Read-only monitoring for reservations (`/admin/reservations`), payments (`/admin/payments`), and webhooks (`/admin/webhooks`)
-
-### SEO, Analytics & Hardening
-- Optional GA4 integration (`GA4_MEASUREMENT_ID`) with `view_item`, `add_to_cart`, `begin_checkout`, and **server-side idempotent** `purchase` tracking (`orders.ga4_purchase_sent_at`)
-- Dynamic `<title>`, `<meta name="description">`, canonical URLs, fail-safe `noindex, nofollow` defaults, dynamic `GET /sitemap.xml`, and `public/robots.txt`
-- Schema.org `Product` / `Offer` JSON-LD on product detail pages (strictly from real DB rows; zero invented ratings or brands)
-- Locally compiled minified Tailwind CSS v3 (`public/assets/css/app.css`) with zero CDN dependency
-- Tightened CSP (`script-src` without CDN or `'unsafe-inline'`), trusted reverse-proxy HTTPS detection, opt-in `FORCE_HTTPS` redirect, conditional HSTS, and global secret-redacting `ErrorHandler`
+</div>
 
 ---
 
-## Technology Stack
+## The Idea
 
-| Layer | Technology |
+Imagine someone planning a weekend trek. They need a durable backpack, an insulated bottle, and reliable camp lighting — each with different sizes, colors, prices, and stock counts.
+
+**TrailCart** lets travelers browse outdoor gear, pick the exact variant they need, manage a persistent cart across guest and signed-in sessions, and check out through a structured order and reservation flow.
+
+**The problem it solves:** Many portfolio e-commerce projects rely on frameworks that hide critical backend logic — or skip pricing integrity, stock locking, and payment verification altogether. TrailCart keeps those mechanics visible, deliberate, and testable without Laravel or heavy frontend frameworks.
+
+**Built for:**
+- **Outdoor travelers & campers** looking for a clean, responsive storefront to pick gear variants and track their orders.
+- **Store administrators** who need safe product, order, inventory, reservation, payment, and webhook monitoring.
+- **Developers & reviewers** evaluating how authentication, concurrency control, and payment reliability work under the hood.
+
+---
+
+## Feature Highlights
+
+### Customer Experience
+- **Responsive storefront** with featured gear (`GET /`) and paginated product catalogue (`GET /products`)
+- **Product detail pages** (`GET /products/{slug}`) with dynamic ES6+ variant selection (price, SKU, specs, and live stock availability)
+- **Persistent shopping cart** (`GET /cart` + `/api/cart*` JSON API) backed by PHP sessions for guests and MySQL/MariaDB for signed-in users
+- **Automatic guest-to-user cart merging** on login, capped at available stock and active status
+- **Account registration & authentication** with generic error feedback and rate-limited login attempts
+- **Checkout & order summary** (`GET /checkout`) with server-side delivery validation, 15-minute stock holds, and immutable item/address snapshots
+- **Order confirmation & status page** (`GET /orders/{orderNumber}`) restricted to the order owner or an admin
+- **SEO & optional analytics** including dynamic metadata, canonical URLs, `GET /sitemap.xml`, `robots.txt`, Schema.org `Product` / `Offer` JSON-LD, and optional GA4 e-commerce events (`view_item`, `add_to_cart`, `begin_checkout`, and idempotent `purchase`)
+
+### Admin Experience
+Protected behind both `AuthMiddleware` and `AdminMiddleware` (`403` for non-admin users):
+- **Operational dashboard** (`GET /admin`) powered by aggregated SQL queries (no N+1 queries)
+- **Product management** (`GET /admin/products`) — create, edit, and deactivate products without breaking historical orders
+- **Order management** (`GET /admin/orders`) — paginated filters, immutable order snapshots, and allowlisted status transitions with audit history
+- **Inventory management** (`GET /admin/inventory`) — monitor physical, reserved, and available stock per SKU, with audited physical stock adjustments
+- **Monitoring views** (read-only) for active/expired **reservations** (`/admin/reservations`), **payments** (`/admin/payments`), and **webhook events** (`/admin/webhooks`)
+
+### Backend Engineering
+- **Custom MVC architecture** with OOP, strict types, namespaces, and PSR-4 autoloading via Composer
+- **RESTful JSON APIs** for cart operations, checkout orders, Razorpay payment verification, and webhooks
+- **Database transactions & row-level locking** (`SELECT ... FOR UPDATE`) to prevent overselling under concurrent checkouts
+- **Temporary inventory reservations** with `FOR UPDATE SKIP LOCKED` CLI expiry and late-payment handling
+- **Idempotent webhook processing** backed by raw-body HMAC-SHA256 verification and `UNIQUE(gateway, event_id)`
+- **Defense-in-depth security** — `password_hash()`, prepared PDO statements, CSRF tokens, strict sessions, RBAC, tightened CSP, and secret-redacting error handling
+
+---
+
+## Tech Stack
+
+| Technology | Responsibility |
 | --- | --- |
-| Backend | PHP 8.2+ (OOP, strict types, namespaces, PSR-12, PSR-4) |
-| Architecture | Custom lightweight MVC + Middleware + Service + Repository |
-| Database | MySQL 8.0+ (InnoDB, `utf8mb4_unicode_ci`, `DECIMAL(10,2)`, PDO) |
-| Dependencies | Composer (`vlucas/phpdotenv`), native PHP `curl` (no Razorpay SDK archive dependency) |
-| Frontend | Semantic HTML5, locally built Tailwind CSS v3.4.17, ES6+ JavaScript, Fetch API |
-| Web Server | Apache (`public/.htaccess` with `mod_rewrite`) or PHP built-in server for local dev |
-| Testing & CI | Custom PHP integration suites (Steps 2–8, 9B, 9C, 9D) + GitHub Actions workflow (`.github/workflows/ci.yml`) |
+| **PHP 8.2+** *(audited for 8.4)* | Core backend runtime, OOP MVC architecture, strict types, PSR-4 autoloading, and CLI scripts |
+| **MySQL 8.0+ / MariaDB 11.8+** | Relational storage (InnoDB, `utf8mb4`), `DECIMAL(10,2)` pricing, `CHECK` constraints, transactions, and row locking |
+| **PDO** | Parameterized SQL queries (`ATTR_EMULATE_PREPARES => false`), exception error mode, and transaction control |
+| **Composer** | PSR-4 autoloading (`TrailCart\` → `app/`), helper loading, and `vlucas/phpdotenv` dependency management |
+| **JavaScript (ES6+)** | Variant selection, Fetch API cart/checkout interactions, password toggles, and optional GA4 event hooks |
+| **Tailwind CSS v3.4.17** | Mobile-first responsive styling compiled locally to minified `public/assets/css/app.css` (zero CDN dependency) |
+| **HTML5** | Semantic, accessible server-rendered templates with escaped dynamic output |
+| **Razorpay REST API v1** *(abstracted)* | TEST-mode payment order creation, signature verification, and webhook handling via `PaymentGatewayInterface` |
+| **GitHub Actions** | Automated CI pipeline running Composer validation, PHP/JS syntax checks, and isolated MySQL 8.0 integration suites |
 
 ---
 
-## Architecture Overview
+## How It Works
 
-TrailCart separates HTTP routing, authorization, business logic, and SQL persistence across clean layers:
+Every customer purchase moves through a server-validated sequence where the browser never dictates prices, totals, or payment status:
 
-```text
-HTTP Request → public/index.php → Env / ErrorHandler / Security Headers / Session
-             → Router → Middleware (Auth / Admin / CSRF)
-             → Controller → Service Layer → Repository Layer → MySQL 8 (PDO)
-             → Escaped PHP View / JSON Response
+```mermaid
+flowchart TD
+    A["Browse Products (/products)"] --> B["Select Variant & Add to Cart"]
+    B --> C{"Signed In?"}
+    C -- No --> D["Save in Session Guest Cart"]
+    C -- Yes --> E["Save in Database Cart"]
+    D --> F["Login / Register (Auto-Merge Cart)"]
+    F --> G["Proceed to Checkout (/checkout)"]
+    E --> G
+    G --> H["Submit Shipping Details"]
+    H --> I["Validate Stock & Create Pending Order (Transaction)"]
+    I --> J["Reserve Inventory (15-min TTL)"]
+    J --> K["Initialize Payment (Razorpay Order)"]
+    K --> L["Verify Signature & Confirm Order"]
 ```
 
-For full request lifecycle diagrams, sequence flows, and design decisions, see **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+---
+
+## Backend Engineering — The Interesting Part
+
+This is where TrailCart focuses most of its effort — solving the subtle problems that break simple e-commerce apps in production.
+
+### A. Custom MVC Architecture
+Instead of leaning on a full-stack framework, every request passes through a small, explicit pipeline:
+- **Front Controller (`public/index.php`)** loads environment config, registers the global `ErrorHandler`, applies security headers/CSP, starts the session, and dispatches routes.
+- **Router (`app/Core/Router.php`)** matches `GET`, `POST`, `PATCH`, and `DELETE` paths with route parameters and runs attached middleware (`AuthMiddleware`, `AdminMiddleware`, `CsrfMiddleware`).
+- **Controllers** keep HTTP handling thin — reading input, calling services, and returning escaped PHP views or JSON responses.
+- **Services & Repositories** separate business rules (pricing, cart merging, checkout, reservations, payments) from raw PDO SQL queries.
+- **Models** represent domain data (`User`, `Product`, `ProductVariant`, `Cart`, `CartItem`, `StockReservation`) and expose safe helpers.
+
+### B. Persistent Shopping Cart
+- **Guests** can add items right away; only `{ variant_id => quantity }` is stored in the session — never product prices.
+- **Signed-in users** persist cart items in `carts` and `cart_items` (one cart per user, unique per variant).
+- **On login (`CartService::mergeGuestCartIntoUser`)**, guest cart quantities are merged with the user's existing DB cart, skipping inactive items and capping quantities at current available stock and the per-item limit (`99`), then clearing the guest cart.
+- **Authoritative math:** Every cart response recalculates unit prices and subtotals from MySQL/MariaDB using exact integer-paise arithmetic.
+
+### C. Transaction-Safe Checkout
+When two customers click "Place Order" for the last trekking backpack at the same instant, a naive `SELECT` followed by `UPDATE` lets both succeed and oversells the item.
+
+TrailCart prevents this inside a single InnoDB transaction (`OrderService` + `InventoryReservationService`):
+1. Sort target variant IDs in **ascending numeric order** (`ksort`) to avoid deadlocks when two carts share multiple items.
+2. Lock those rows with **`SELECT ... FOR UPDATE`**.
+3. Re-validate active status and `available = stock_quantity - reserved_quantity` against the locked rows.
+4. Insert the pending order, immutable `order_items` snapshots, delivery address snapshot, and `stock_reservations` records.
+5. Increment `reserved_quantity` and commit. If anything fails, the entire transaction rolls back — and database `CHECK (reserved_quantity <= stock_quantity)` acts as a final safety net.
+
+### D. Inventory Reservation
+Rather than subtracting physical stock before a customer pays, TrailCart separates inventory into three concepts:
+- **Physical stock** (`stock_quantity`) — units actually on hand.
+- **Reserved stock** (`reserved_quantity`) — units temporarily held by pending checkouts (15-minute TTL).
+- **Available stock** (`stock_quantity - reserved_quantity`) — units still open for new buyers.
+
+When payment succeeds before expiry, both `stock_quantity` and `reserved_quantity` decrease by the order quantity and the reservation becomes `confirmed`. When an unpaid reservation expires, the CLI job (`scripts/expire_reservations.php`) locks expired rows with `FOR UPDATE SKIP LOCKED`, releases `reserved_quantity`, marks the reservation `expired`, and cancels the unpaid order.
+
+If a **late payment** arrives after expiry:
+- **Stock still available?** TrailCart reacquires and deducts stock safely, confirming the order.
+- **Stock gone?** TrailCart never oversells — it preserves the verified payment and flags the order as `manual_resolution` for admin review.
+
+### E. Payment Reliability
+`PaymentService` talks to payments through `PaymentGatewayInterface`, with `RazorpayGateway` implementing the official REST API v1 over PHP `curl` (no bulky SDK archive; `rzp_live_` keys are blocked so only TEST mode is permitted).
+
+Key reliability safeguards:
+- **Order reuse:** Pending Razorpay order IDs are safely reused on retry instead of creating orphaned gateway orders.
+- **HMAC-SHA256 verification:** Both checkout callbacks and raw-body webhooks are verified server-side with `hash_equals()`.
+- **Shared confirmation path:** Callback verification and webhooks call the same transactional `InventoryReservationService::confirmForPaidOrder()` method.
+
+> **Example: What happens if Razorpay sends the same webhook twice?**
+>
+> 1. **Delivery #1** (`event_id: evt_123`): Signature passes. `PaymentRepository::recordWebhookEvent()` inserts `('razorpay', 'evt_123', ...)` into `webhook_events`. Processing runs inside a DB transaction, confirms the order/reservation, and marks the event `processed`.
+> 2. **Delivery #2** (`event_id: evt_123`): Signature passes. Inserting the same `(gateway, event_id)` hits MySQL/MariaDB's `UNIQUE KEY uq_webhook_events_gateway_event` (error `1062`). TrailCart catches it cleanly, skips re-processing, and returns HTTP `200` (`"Webhook event already received."`) so the gateway stops retrying.
+
+If the provider omits an event ID header, TrailCart falls back to a deterministic SHA-256 hash of the raw request body (`sha256_<hash>`).
+
+### F. Security
+- **Password hashing:** `password_hash()` with `PASSWORD_DEFAULT` and `password_verify()`, plus dummy-hash timing mitigation during login.
+- **Prepared SQL statements:** Every query uses PDO prepared statements with emulated prepares disabled.
+- **CSRF protection:** `random_bytes(32)` tokens validated via `hash_equals()` on state-changing routes (HTTP `419` on failure). Webhooks bypass CSRF and authenticate via HMAC signature instead.
+- **Session security:** `HttpOnly`, `SameSite=Lax`, `session.use_strict_mode=1`, 2-hour idle timeout, session ID regeneration on login, and proxy-aware `Secure` cookies only when `REMOTE_ADDR` matches configured `TRUSTED_PROXIES`.
+- **Role-based access control:** `customer` vs `admin` enforced server-side (`AuthMiddleware` + `AdminMiddleware`). Admin accounts can only be created via CLI (`scripts/create_admin.php`), never through public registration.
+- **Secrets & headers:** All credentials live in environment variables (`getenv()` / `.env`), never in frontend JS or Git. Production responses remove `X-Powered-By`, enforce a tightened CSP (no Tailwind CDN, no `'unsafe-inline'` in `script-src`), set conditional HSTS over confirmed HTTPS, and redact secrets in private error logs via `ErrorHandler`.
 
 ---
 
-## Project Directory Structure
+## System Architecture
+
+```mermaid
+flowchart LR
+    Browser["Browser (HTML5, Tailwind CSS, ES6+ JS)"] -->|HTTP / Fetch API| Front["public/index.php (Front Controller)"]
+
+    subgraph App["TrailCart Custom PHP MVC"]
+        Front --> Env["Env, ErrorHandler, Headers & Session"]
+        Env --> Router["Router & Middleware (Auth / Admin / CSRF)"]
+        Router --> Controllers["Controllers (Web & JSON API)"]
+        Controllers --> Services["Services (Auth, Cart, Order, Payment, Inventory, Admin, SEO, Analytics)"]
+        Services --> Repos["Repositories (PDO Queries)"]
+        Repos --> Models["Models & Domain Objects"]
+    end
+
+    Repos -->|Prepared Statements & Transactions| DB[("MySQL 8.0 / MariaDB 11.8 (InnoDB)")]
+    Services <-->|REST API v1 & HMAC Webhooks| Razorpay["Razorpay Gateway (TEST Mode Abstraction)"]
+```
+
+For full request lifecycle sequence diagrams, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+---
+
+## Database Design
+
+TrailCart uses **13 application tables** plus **`schema_migrations`**, all on InnoDB with `utf8mb4_unicode_ci` and `DECIMAL(10,2)` for money (never `FLOAT`/`DOUBLE`). Migrations contain no hardcoded database names, so they run cleanly on local or managed hosts.
+
+```mermaid
+erDiagram
+    users ||--o| carts : "has one"
+    users ||--o{ orders : "places"
+    users ||--o{ inventory_adjustments : "performs"
+    users ||--o{ order_status_history : "records"
+
+    products ||--o{ product_variants : "has SKUs"
+    product_variants ||--o{ cart_items : "in cart"
+    product_variants ||--o{ order_items : "snapshot ref"
+    product_variants ||--o{ stock_reservations : "reserved"
+    product_variants ||--o{ inventory_adjustments : "adjusted"
+
+    carts ||--o{ cart_items : "contains"
+
+    orders ||--o{ order_items : "contains snapshots"
+    orders ||--o{ stock_reservations : "holds stock"
+    orders ||--o{ payments : "payment attempts"
+    orders ||--o{ order_status_history : "audit trail"
+```
+
+| Group | Tables | Purpose |
+| --- | --- | --- |
+| **Accounts & Security** | `users`, `login_attempts` | Customer/admin accounts (`UNIQUE email`) and login rate limiting (`5` failures / `15 min`) |
+| **Catalogue & Inventory** | `products`, `product_variants`, `stock_reservations`, `inventory_adjustments` | Active gear, sellable SKUs with `CHECK` constraints, 15-min checkout holds, and admin stock adjustment logs |
+| **Cart & Orders** | `carts`, `cart_items`, `orders`, `order_items`, `order_status_history` | Authenticated carts, historical orders (decoupled `payment_status` & `order_status`, shipping snapshot, GA4 flag), item snapshots, and status audit trail |
+| **Payments & Webhooks** | `payments`, `webhook_events` | Razorpay order/payment attempts (nullable `gateway_payment_id`) and idempotent webhook event log (`UNIQUE(gateway, event_id)`) |
+| **Migrations** | `schema_migrations` | Tracks applied SQL files and execution timestamps |
+
+Full column-level documentation, constraints, and indexes are in [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md).
+
+---
+
+## Project Structure
 
 ```text
 trailcart/
 ├── .github/workflows/
-│   └── ci.yml                       # Hosting-independent GitHub Actions CI
+│   └── ci.yml                  # GitHub Actions CI workflow
 ├── app/
-│   ├── Controllers/                 # 12 HTTP & API controllers (Home, Product, Cart, Checkout, Payment, Auth, Seo, Admin*)
-│   ├── Core/                        # Router, Controller, Database, Session, Csrf, Env, ErrorHandler, MigrationRunner
-│   ├── Helpers/auth.php             # e(), auth_*(), is_admin(), csrf_*(), cart_badge_count()
-│   ├── Middleware/                  # AuthMiddleware, AdminMiddleware, CsrfMiddleware
-│   ├── Models/                      # User, Product, ProductVariant, Cart, CartItem, StockReservation
-│   ├── Repositories/                # Product, Cart, Order, Payment, StockReservation, AdminMonitoring
-│   └── Services/                    # Auth, Product, Cart, Order, Payment, RazorpayGateway, InventoryReservation,
-│                                    # AdminOrder, AdminInventory, Analytics, Seo, Media
-├── config/
-│   ├── app.php                      # APP_ENV, APP_DEBUG, APP_URL, FORCE_HTTPS, TRUSTED_PROXIES, timezone, currency
-│   ├── database.php                 # DB_* PDO connection settings (utf8mb4, emulate prepares disabled)
-│   ├── razorpay.php                 # RAZORPAY_* TEST-mode settings & API timeouts
-│   └── analytics.php                # Optional GA4_MEASUREMENT_ID validation
+│   ├── Controllers/            # 12 HTTP & API controllers (storefront, auth, cart, checkout, payment, admin, SEO)
+│   ├── Core/                   # Router, Controller, Database, Session, Csrf, Env, ErrorHandler, MigrationRunner
+│   ├── Helpers/auth.php        # Escaping, auth, CSRF, and cart badge helpers
+│   ├── Middleware/             # AuthMiddleware, AdminMiddleware, CsrfMiddleware
+│   ├── Models/                 # User, Product, ProductVariant, Cart, CartItem, StockReservation
+│   ├── Repositories/           # PDO data-access layer (no SQL inside controllers)
+│   └── Services/               # Business logic, RazorpayGateway abstraction, reservations, SEO & GA4
+├── config/                     # Environment-driven app, database, razorpay & analytics configs
 ├── database/
-│   ├── migrations/                  # Portable sequential SQL migrations (001–006; no hardcoded DB name)
-│   └── seeds/001_seed_initial_data.sql
-├── docs/                            # Architecture, DB design, migration, payment, frontend, audit & verification docs
-├── public/                          # Sole web document root
-│   ├── .htaccess                    # Apache rewrite, dotfile/view protection, disables directory listing
-│   ├── index.php                    # Front controller & security headers/CSP
-│   ├── robots.txt                   # Search engine crawl directives
-│   ├── assets/
-│   │   ├── css/app.css              # Locally compiled minified Tailwind CSS v3 (~24.8 KB)
-│   │   ├── images/                  # SVG illustrations (+ product-placeholder.svg)
-│   │   └── js/                      # analytics.js, auth.js, cart.js, checkout.js, products.js
-│   └── views/                       # Escaped PHP templates (layouts, auth, products, cart, checkout, orders, admin, errors/500)
-├── resources/css/app.css            # Tailwind source entrypoint
-├── routes/web.php                   # Central GET/POST/PATCH/DELETE route registry
-├── scripts/
-│   ├── migrate.php                  # CLI-only migration runner (up | status)
-│   ├── create_admin.php             # CLI-only interactive admin creator
-│   └── expire_reservations.php      # CLI-only scheduled reservation expiry job
-├── storage/                         # Writable logs/ and cache/ (ignored by Git except .gitkeep)
-├── tests/
-│   ├── integration/                 # Portable Step 2–8 suites, setup_test_db.php, ci_router.php, concurrent workers
-│   └── STEP1..STEP9_CI_VALIDATION.md
-├── .env.example
-├── composer.json
-├── package.json
-└── tailwind.config.js
+│   ├── migrations/             # Portable SQL migrations (001–006)
+│   └── seeds/                  # Idempotent starter catalogue seed (3 products, 6 variants)
+├── docs/                       # Architecture, DB design, migrations, payment guide & audit reports
+├── public/                     # Sole web document root
+│   ├── .htaccess               # Apache routing & file protection
+│   ├── index.php               # Front controller, CSP & security headers
+│   ├── robots.txt              # Search engine crawl rules
+│   ├── assets/                 # Compiled Tailwind CSS, JS modules, product SVGs & TrailCart logo
+│   └── views/                  # Server-rendered PHP templates
+├── resources/css/app.css       # Tailwind CSS source entrypoint
+├── routes/web.php              # Central route registry
+├── scripts/                    # CLI-only tools: migrate.php, create_admin.php, expire_reservations.php
+├── storage/                    # Writable logs/ and cache/ directories
+├── tests/                      # Step 1–9 validation reports & integration suites (Steps 2–8)
+├── .env.example                # Safe environment variable template
+├── composer.json               # PHP dependencies & PSR-4 autoload config
+├── package.json                # Local Tailwind CSS build scripts
+└── tailwind.config.js          # Tailwind source paths & theme config
 ```
 
 ---
 
-## Database Design Overview
+## Local Setup
 
-MySQL 8.0+ (InnoDB, `utf8mb4_unicode_ci`) with **13 application tables** plus **`schema_migrations`**:
-- **Accounts & Security:** `users`, `login_attempts`
-- **Catalogue & Inventory:** `products`, `product_variants` (`available = stock_quantity - reserved_quantity`), `stock_reservations`, `inventory_adjustments`
-- **Shopping & Orders:** `carts`, `cart_items`, `orders`, `order_items`, `order_status_history`
-- **Payments & Webhooks:** `payments`, `webhook_events`
-- **Tracking:** `schema_migrations`
-
-All monetary fields use `DECIMAL(10,2)`. Full ER diagram, foreign keys, unique constraints, CHECK constraints, and lifecycle rules are documented in **[docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md)**.
-
----
-
-## Installation Prerequisites
-
-- **PHP 8.2+** with extensions: `pdo`, `pdo_mysql`, `curl`, `mbstring`, `json`, `openssl`, `bcmath`, `ctype`, `xml`, `dom`, `simplexml`
-- **MySQL 8.0.1+** (required for `CHECK` constraint enforcement and `FOR UPDATE SKIP LOCKED`)
+### Prerequisites
+- **PHP 8.2+** with `pdo`, `pdo_mysql`, `curl`, `mbstring`, `json`, `openssl`, `bcmath`, `ctype`, `xml`, `dom`, `simplexml`
+- **MySQL 8.0.1+** or **MariaDB 10.6+** (required for `CHECK` constraints and `FOR UPDATE SKIP LOCKED`)
 - **Composer v2**
-- **Node.js `>= 18.0.0`** & npm *(only needed to rebuild Tailwind CSS; `public/assets/css/app.css` is already compiled)*
-- **Apache** with `mod_rewrite` enabled (for production/XAMPP) or PHP's built-in server (for local development)
+- **Node.js `>= 18.0.0`** & npm *(only required if rebuilding Tailwind CSS; `public/assets/css/app.css` is precompiled)*
 
----
-
-## Local Setup (Windows / XAMPP)
+### Setup Steps
 
 1. **Clone the repository**
-   ```powershell
-   git clone <your-repo-url> trailcart
-   cd trailcart
+   ```bash
+   git clone https://github.com/gahanad/TrailCart.git
+   cd TrailCart
    ```
 
-2. **Install Composer & npm dependencies**
-   ```powershell
-   C:\xampp\php\php.exe composer.phar install
-   npm install
+2. **Install Composer dependencies**
+   ```bash
+   composer install
    ```
-   *(If `composer` is on your `PATH`, simply run `composer install`.)*
+   *(If you plan to edit CSS or templates, also run `npm install`.)*
 
-3. **Create `.env` from `.env.example`**
-   ```powershell
-   Copy-Item .env.example .env
+3. **Configure environment variables**
+   ```bash
+   cp .env.example .env
    ```
-   Update `DB_USERNAME`, `DB_PASSWORD`, and `DB_DATABASE` in `.env`. Never commit `.env`.
+   *(On Windows PowerShell: `Copy-Item .env.example .env`.)*
 
-4. **Create an empty MySQL database**
+   Update your local database settings in `.env`:
+   - `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`
+   - Keep `APP_ENV=local`, `APP_DEBUG=true`, and `FORCE_HTTPS=false` for local HTTP development.
+   - Leave `RAZORPAY_*` and `GA4_MEASUREMENT_ID` empty unless testing those integrations. Never commit `.env`.
+
+4. **Create an empty database**
    ```sql
    CREATE DATABASE trailcart CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
    ```
 
-5. **Run database migrations & seed starter catalog**
-   ```powershell
-   C:\xampp\php\php.exe scripts/migrate.php status
-   C:\xampp\php\php.exe scripts/migrate.php up
+5. **Run migrations & seed starter gear**
+   ```bash
+   php scripts/migrate.php status
+   php scripts/migrate.php up
    mysql -u root -p trailcart < database/seeds/001_seed_initial_data.sql
    ```
-   *(For existing pre-Step-9C databases, follow the one-time `schema_migrations` backfill in [docs/DATABASE_MIGRATIONS.md](docs/DATABASE_MIGRATIONS.md#3-how-tracking-works-schema_migrations).)*
+   This seeds 3 starter products (`Trekking Backpack`, `Portable Camping Lantern`, `Insulated Travel Bottle`) and 6 variants with INR pricing. No admin password is hardcoded.
 
-6. **Build CSS (optional unless editing styles/templates)**
-   ```powershell
-   npm run build:css     # production minified build
-   npm run dev:css       # watch mode during development
+6. **Rebuild Tailwind CSS (optional)**
+   ```bash
+   npm run build:css    # minified production build
+   npm run dev:css      # watch mode during development
    ```
 
-7. **Start the application locally**
-   ```powershell
-   C:\xampp\php\php.exe -S localhost:8000 -t public public/index.php
+7. **Start the local server**
+   ```bash
+   php -S localhost:8000 -t public public/index.php
    ```
-   Open `http://localhost:8000`.
+   Visit `http://localhost:8000`.
 
 8. **Create an administrator account (CLI only)**
-   ```powershell
-   C:\xampp\php\php.exe scripts/create_admin.php
+   ```bash
+   php scripts/create_admin.php
    ```
-   Sign in at `http://localhost:8000/login` and open `http://localhost:8000/admin`.
+   Sign in at `/login` and open `/admin`.
+
+*(On Windows with XAMPP, replace `php` with `C:\xampp\php\php.exe` if PHP is not on your `PATH`.)*
 
 ---
 
-## Environment Variables
+## Testing and CI
 
-Defined in [.env.example](.env.example). Server/OS environment variables (`getenv()`) take precedence over `.env` values via `TrailCart\Core\Env`.
+TrailCart includes a hosting-independent GitHub Actions workflow ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) that runs on pushes to all branches and pull requests targeting `main`. It validates `composer.json`, builds an optimized autoloader, lints all non-vendor PHP files, checks JS syntax with `node --check`, spins up an isolated `mysql:8.0` service (`trailcart_test`), runs migrations `001`–`006` + seed, and executes the Step 2–8 integration suites.
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `APP_ENV` | `local` | Environment name (`local`, `staging`, `production`) |
-| `APP_DEBUG` | `true` | Set `false` in production to suppress debug error output |
-| `APP_URL` | `http://localhost` | Base URL for canonical links & `sitemap.xml` |
-| `FORCE_HTTPS` | `false` | Enables `301`/`308` HTTP→HTTPS redirect (keep `false` locally) |
-| `TRUSTED_PROXIES` | *(empty)* | Comma-separated proxy IPs/CIDRs trusted for `X-Forwarded-Proto` |
-| `DB_HOST` | `127.0.0.1` | MySQL hostname |
-| `DB_PORT` | `3306` | MySQL port |
-| `DB_DATABASE` | `trailcart` | Target MySQL database name |
-| `DB_USERNAME` | `root` | MySQL user |
-| `DB_PASSWORD` | *(empty)* | MySQL password (keep secret) |
-| `RAZORPAY_KEY_ID` | *(empty)* | Public TEST key (`rzp_test_...`; `rzp_live_` rejected) |
-| `RAZORPAY_KEY_SECRET` | *(empty)* | Server-only API secret for HMAC verification & REST API |
-| `RAZORPAY_WEBHOOK_SECRET` | *(empty)* | Server-only secret for raw-body webhook HMAC verification |
-| `GA4_MEASUREMENT_ID` | *(empty)* | Optional GA4 ID (`G-...`); omitted safely when empty |
-
----
-
-## Payment Testing
-
-Razorpay is implemented against the official REST API v1 in **TEST mode only** and verified with mocked gateways in automated tests. Live credentials (`rzp_live_*`) are intentionally blocked in `RazorpayGateway`.
-
-See **[docs/PAYMENT_TESTING_GUIDE.md](docs/PAYMENT_TESTING_GUIDE.md)** for:
-- What is verified (mocked) vs not yet verified (real gateway)
-- How to generate `rzp_test_` keys (no PAN/bank KYC required for TEST mode)
-- Manual success, failure, retry, and webhook resend verification steps
-
----
-
-## Automated Testing
-
-Run all integration suites against a **disposable isolated database (`trailcart_test`)** so local data is never touched:
+### Running Tests Locally
+Always point tests at a **disposable database** (`trailcart_test`):
 
 ```bash
+composer validate --strict
+composer dump-autoload --optimize
+node --check public/assets/js/analytics.js
+node --check public/assets/js/auth.js
+node --check public/assets/js/cart.js
+node --check public/assets/js/checkout.js
+node --check public/assets/js/products.js
+
 DB_DATABASE=trailcart_test php tests/integration/setup_test_db.php
 DB_DATABASE=trailcart_test php tests/integration/test_step2.php
 DB_DATABASE=trailcart_test php tests/integration/test_step3.php
@@ -260,78 +370,81 @@ DB_DATABASE=trailcart_test php tests/integration/test_step7.php
 DB_DATABASE=trailcart_test php tests/integration/test_step8.php
 ```
 
-Validation checks:
-```bash
-composer validate --strict
-composer dump-autoload --optimize
-node --check public/assets/js/*.js
-```
+### Recorded Validation Results
+Results recorded from isolated local runs against MySQL 8.0.35 (`trailcart_test`) and PHP 8.2.12:
 
-Latest verified totals (local isolated `trailcart_test` DB):
-- **Steps 2–8 integration suites:** `271 passed, 0 failed` (`46 + 39 + 38 + 39 + 18 + 37 + 54`)
-- **Step 9B production hardening suite:** `32 passed, 0 failed`
-- **Step 9C migration portability suite:** `15 passed, 0 failed`
-- **Step 9D CSS & CSP suite:** `19 passed, 0 failed`
-- **PHP lint (`php -l`):** `93 passed, 0 failed` | **JS syntax (`node --check`):** `5/5 exit 0`
-- **Responsive browser verification:** `28/28 passed` (`375×812`, `430×932`, `768×1024`, `1366×768`)
+| Check / Suite | Recorded Result | Report |
+| --- | --- | --- |
+| Integration suites (`test_step2`–`test_step8`) | **271 passed, 0 failed** | [tests/STEP9_CI_VALIDATION.md](tests/STEP9_CI_VALIDATION.md) |
+| Production hardening checks (Step 9B) | **32 passed, 0 failed** | [docs/PRODUCTION_HARDENING_VALIDATION.md](docs/PRODUCTION_HARDENING_VALIDATION.md) |
+| Migration portability checks (Step 9C) | **15 passed, 0 failed** | [docs/DATABASE_MIGRATIONS.md](docs/DATABASE_MIGRATIONS.md) |
+| Local Tailwind CSS & CSP checks (Step 9D) | **19 passed, 0 failed** | [docs/FRONTEND_BUILD.md](docs/FRONTEND_BUILD.md) |
+| Responsive browser QA (`375px`–`1366px`, post `BUG-01` fix) | **28/28 passed**, 0 console/CSP errors | [docs/FINAL_BROWSER_VERIFICATION.md](docs/FINAL_BROWSER_VERIFICATION.md) |
+
+> **Transparency note:** Payment tests use mocked gateway responses (`MockRazorpayGateway`). The GitHub Actions workflow has been validated locally mirroring CI steps; check the Actions tab on GitHub for the latest remote runner status.
 
 ---
 
-## Security Implementation
+## Live Deployment
 
-- **Authentication & RBAC:** `password_hash(PASSWORD_DEFAULT)` / `password_verify()`, dummy-hash timing mitigation, `login_attempts` rate limiting (`5` fails / `15 min`), CLI-only admin creation, `AuthMiddleware` + `AdminMiddleware` (`403` for non-admins).
-- **Sessions & Cookies:** `trailcart_session`, `HttpOnly`, `SameSite=Lax`, `use_strict_mode=1`, 2-hour idle timeout, `session_regenerate_id(true)` on login, proxy-aware `Secure` flag only for configured `TRUSTED_PROXIES`.
-- **CSRF & XSS:** `random_bytes(32)` + `hash_equals()` tokens returning HTTP `419` (JSON on `/api/*`); `e()` escaping server-side; zero `innerHTML`/`outerHTML`/`eval` in JS; hex-escaped JSON-LD and GA4 payloads.
-- **SQLi & Integrity:** Prepared statements with `PDO::ATTR_EMULATE_PREPARES => false`, exact integer-paise math, server-side pricing/stock validation, `CHECK` constraints, and InnoDB row locking.
-- **Headers & CSP:** Removes `X-Powered-By`, sets `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS over confirmed HTTPS (no `includeSubDomains`/`preload`), strict `script-src` (no CDN, no `'unsafe-inline'`), and `style-src` `'unsafe-inline'` scoped strictly to `/checkout` and `/orders/*` for Razorpay Checkout modal compatibility.
-- **Error Handling:** Global `ErrorHandler` hides stack traces and redacts configured secrets when `APP_DEBUG=false`.
+- **Live URL:** [https://trailcart.free.nf](https://trailcart.free.nf)
+- **Hosting:** InfinityFree (free tier) with hosted **MariaDB 11.8.10**
+- **Deployment setup:** Pre-built `vendor/` and minified `public/assets/css/app.css`, protected root `.htaccess`, environment variables stored privately outside Git, and database schema imported via phpMyAdmin.
 
----
+### Current Deployment Limitations
+Because TrailCart is currently hosted on a free tier without SSH, cron jobs, or live merchant credentials:
+- **Real Razorpay payment processing has not been verified** — payment code is implemented for TEST mode and exercised only with mocked gateway responses (`rzp_live_` is intentionally blocked).
+- **External Razorpay webhook delivery has not been verified** — InfinityFree's anti-bot protection blocks automated external HTTP callbacks.
+- **Automatic reservation expiry is not scheduled** — `scripts/expire_reservations.php` requires CLI cron/Task Scheduler support, which is unavailable on InfinityFree.
+- **MariaDB 11.8.10 compatibility** was verified via static SQL audit ([docs/MARIADB_COMPATIBILITY_AUDIT.md](docs/MARIADB_COMPATIBILITY_AUDIT.md)); local automated tests ran on MySQL 8.0.35.
 
-## Deployment Requirements
-
-Full checklist in **[docs/PRODUCTION_READINESS_AUDIT.md](docs/PRODUCTION_READINESS_AUDIT.md)**. Minimum requirements:
-- **PHP 8.2+** (CLI + FPM/Apache) with all listed extensions
-- **MySQL 8.0.1+** (InnoDB, `utf8mb4_unicode_ci`)
-- Document root pointed exclusively at **`public/`** (Apache `mod_rewrite` + `AllowOverride All`, or equivalent Nginx rules)
-- Valid **HTTPS/TLS**, outbound HTTPS to `api.razorpay.com:443`, and a public webhook endpoint with no anti-bot/JS challenge
-- **Scheduled CLI cron** running `php scripts/expire_reservations.php` every 1–5 minutes
-- Writable `storage/logs/` and `storage/cache/` (with log rotation)
-- Persistent sessions (local FS on single VPS; Redis/DB for multi-node/ephemeral containers)
-
-*(Evaluated InfinityFree Free hosting does not provide SSH, cron jobs, or unrestricted webhook delivery and is unsuitable for TrailCart.)*
+Full production hosting requirements are listed in [docs/PRODUCTION_READINESS_AUDIT.md](docs/PRODUCTION_READINESS_AUDIT.md).
 
 ---
 
-## Current Limitations
+## What I Learned
 
-- **Razorpay live gateway not verified:** Integration is implemented and mock-tested only; no real `rzp_test_` transactions or webhooks have been executed, and `rzp_live_` mode is intentionally disabled.
-- **GitHub Actions CI not yet run remotely:** `.github/workflows/ci.yml` is committed and validated locally, awaiting its first push run on GitHub's `ubuntu-latest` runner.
-- **Hosting deployment not yet completed:** No CD workflow or production deployment is configured.
-- **Scheduled CLI expiry required:** Unpaid checkout stock reservations are released by `scripts/expire_reservations.php`, which requires cron/Task Scheduler on the host.
-- **Forward-only migrations & file sessions:** No automated rollback (`down`) migrations or `GET_LOCK()` migration guard yet; sessions use PHP's file handler by default.
-- **External fonts & scoped Razorpay style CSP:** Google Fonts load externally; `style-src 'unsafe-inline'` remains scoped to `/checkout` and `/orders/*` pending live Razorpay modal verification.
-
----
-
-## Future Enhancements
-
-- Verify end-to-end Razorpay TEST mode payments and webhooks in a staging environment
-- Add Redis/MySQL-backed session storage for horizontal scaling
-- Add advisory `GET_LOCK()` concurrency guard to `MigrationRunner`
-- Add refund/dispute workflows and email notifications (order confirmation, shipping updates)
-- Add product search, category filtering, and admin variant management UI
-- Self-host fonts and add automated browser E2E checks in CI
+- **Backend architecture:** Structuring a maintainable MVC app with clear Controller → Service → Repository boundaries without relying on framework conventions.
+- **Database transactions:** Designing atomic checkout flows with consistent `DECIMAL(10,2)` pricing, `CHECK` constraints, and immutable order/address snapshots.
+- **Concurrency & race conditions:** Using deterministic ascending lock ordering, `SELECT ... FOR UPDATE`, and `SKIP LOCKED` to prevent overselling and deadlocks.
+- **Payment reliability:** Keeping `order_status` separate from `payment_status`, verifying HMAC signatures server-side, handling duplicate webhooks idempotently, and planning for late payments after expiry.
+- **Secure application development:** Combining CSRF tokens, strict sessions, rate limiting, secret-redacting error handlers, RBAC, and a tightened Content Security Policy.
+- **Deployment & environment portability:** Making migrations database-name agnostic, removing CDN dependencies in favor of compiled CSS, and adapting cleanly to real hosting constraints.
 
 ---
 
-## Documentation Index
+## Future Improvements
+
+These items are **planned** and not yet implemented:
+- [ ] End-to-end verification against live Razorpay TEST mode APIs and external webhooks on a VPS or cloud host
+- [ ] Scheduled execution of `scripts/expire_reservations.php` via cron on a hosting platform that supports CLI jobs
+- [ ] Automated CI/CD deployment pipeline (currently CI only)
+- [ ] Expanded integration and multi-process concurrency testing on MariaDB 11.8+
+- [ ] Product search, category filtering, customer order history list, and admin variant management UI
+- [ ] Database/Redis session storage for multi-instance deployments, email notifications, and refund workflows
+
+---
+
+## Additional Documentation
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — MVC layers, request lifecycle, and flow diagrams
-- [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) — Schema ER diagram, constraints, indexes, and lifecycles
-- [docs/DATABASE_MIGRATIONS.md](docs/DATABASE_MIGRATIONS.md) — Portable CLI migration runner & managed hosting setup
-- [docs/PAYMENT_TESTING_GUIDE.md](docs/PAYMENT_TESTING_GUIDE.md) — Mocked vs live Razorpay TEST verification guide
-- [docs/FRONTEND_BUILD.md](docs/FRONTEND_BUILD.md) — Tailwind CSS v3 build pipeline & CSP tightening
-- [docs/PRODUCTION_READINESS_AUDIT.md](docs/PRODUCTION_READINESS_AUDIT.md) — Readiness audit & hosting checklist
-- [docs/PRODUCTION_HARDENING_VALIDATION.md](docs/PRODUCTION_HARDENING_VALIDATION.md) — Step 9B hardening validation report
-- [docs/FINAL_BROWSER_VERIFICATION.md](docs/FINAL_BROWSER_VERIFICATION.md) — Post-Step 9D browser QA & `BUG-01` fix report
+- [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md) — Full schema, constraints, indexes, and lifecycles
+- [docs/DATABASE_MIGRATIONS.md](docs/DATABASE_MIGRATIONS.md) — Portable CLI migration runner guide
+- [docs/PAYMENT_TESTING_GUIDE.md](docs/PAYMENT_TESTING_GUIDE.md) — Mocked vs live Razorpay TEST verification
+- [docs/FRONTEND_BUILD.md](docs/FRONTEND_BUILD.md) — Tailwind CSS v3 build pipeline & CSP notes
+- [docs/PRODUCTION_READINESS_AUDIT.md](docs/PRODUCTION_READINESS_AUDIT.md) — Readiness audit & hosting requirements
+- [docs/FINAL_BROWSER_VERIFICATION.md](docs/FINAL_BROWSER_VERIFICATION.md) — Responsive browser QA & `BUG-01` fix
+- [docs/MARIADB_COMPATIBILITY_AUDIT.md](docs/MARIADB_COMPATIBILITY_AUDIT.md) — MariaDB 11.8.10 static audit
+
+---
+
+<div align="center">
+
+  <p><em>Pack light, engineer carefully, and leave every trail better than you found it.</em></p>
+
+  <p>
+    <a href="https://trailcart.free.nf">Live Demo</a> ·
+    <a href="https://github.com/gahanad/TrailCart">GitHub Repository</a>
+  </p>
+
+</div>
