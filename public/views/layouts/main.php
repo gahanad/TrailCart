@@ -56,24 +56,12 @@ $flashError = Session::getFlash('error');
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-                        display: ['Plus Jakarta Sans', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-                    }
-                }
-            }
-        };
-    </script>
+    <link rel="stylesheet" href="/assets/css/app.css">
 </head>
 <body class="min-h-screen bg-[#f5f3ee] text-[#1c1f1d] font-sans antialiased flex flex-col">
     <header class="border-b border-[#ddd7cb] bg-white/90 backdrop-blur sticky top-0 z-20">
-        <div class="mx-auto flex max-w-6xl items-center justify-between px-4 sm:px-6 py-4">
-            <a href="/" class="flex items-center gap-2.5 group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2e5241] rounded-md">
+        <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 sm:px-6 py-3 sm:py-4">
+            <a href="/" class="flex shrink-0 items-center gap-2.5 group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2e5241] rounded-md">
                 <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-[#1f3a2e] text-[#f5f3ee] transition group-hover:bg-[#2e5241]">
                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="m8 3 4 8 5-5 5 15H2L8 3z"/>
@@ -82,10 +70,10 @@ $flashError = Session::getFlash('error');
                 <span class="font-display text-lg font-bold tracking-tight text-[#1f3a2e]">TrailCart</span>
             </a>
 
-            <nav aria-label="Primary navigation" class="flex items-center gap-1.5 sm:gap-3">
-                <a href="/" class="rounded-lg px-2.5 sm:px-3 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#e8e3d9] transition">Home</a>
-                <a href="/products" class="rounded-lg px-2.5 sm:px-3 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#e8e3d9] transition">Products</a>
-                <a href="/cart" class="relative inline-flex items-center gap-1.5 rounded-lg px-2.5 sm:px-3 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#e8e3d9] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2e5241]" aria-label="Shopping cart">
+            <nav aria-label="Primary navigation" class="flex flex-wrap items-center gap-1 sm:gap-3">
+                <a href="/" class="whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#e8e3d9] transition">Home</a>
+                <a href="/products" class="whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#e8e3d9] transition">Products</a>
+                <a href="/cart" class="relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#e8e3d9] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2e5241]" aria-label="Shopping cart">
                     <svg class="h-4 w-4 sm:h-[18px] sm:w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <circle cx="9" cy="21" r="1"/>
                         <circle cx="20" cy="21" r="1"/>
@@ -99,18 +87,18 @@ $flashError = Session::getFlash('error');
                 </a>
                 <?php if ($currentUser !== null): ?>
                     <?php if (is_admin()): ?>
-                        <a href="/admin" class="rounded-lg px-2.5 sm:px-3 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#e8e3d9] transition">Admin</a>
+                        <a href="/admin" class="whitespace-nowrap rounded-lg px-2.5 sm:px-3 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#e8e3d9] transition">Admin</a>
                     <?php endif; ?>
                     <span class="hidden md:inline text-sm text-[#4a524d]"><?= e($currentUser['name']) ?></span>
                     <form method="POST" action="/logout" class="inline">
                         <?= csrf_field() ?>
-                        <button type="submit" class="rounded-lg border border-[#1f3a2e] px-3 sm:px-3.5 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#1f3a2e] hover:text-white transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2e5241]">
+                        <button type="submit" class="whitespace-nowrap rounded-lg border border-[#1f3a2e] px-3 sm:px-3.5 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#1f3a2e] hover:text-white transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2e5241]">
                             Sign Out
                         </button>
                     </form>
                 <?php else: ?>
-                    <a href="/login" class="rounded-lg px-2.5 sm:px-3.5 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#e8e3d9] transition">Sign In</a>
-                    <a href="/register" class="rounded-lg bg-[#1f3a2e] px-3 sm:px-4 py-2 text-sm font-medium text-white hover:bg-[#2e5241] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2e5241]">Create Account</a>
+                    <a href="/login" class="whitespace-nowrap rounded-lg px-2.5 sm:px-3.5 py-2 text-sm font-medium text-[#1f3a2e] hover:bg-[#e8e3d9] transition">Sign In</a>
+                    <a href="/register" class="whitespace-nowrap rounded-lg bg-[#1f3a2e] px-3 sm:px-4 py-2 text-sm font-medium text-white hover:bg-[#2e5241] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2e5241]">Create Account</a>
                 <?php endif; ?>
             </nav>
         </div>

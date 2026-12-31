@@ -2,20 +2,22 @@
 
 declare(strict_types=1);
 
+use TrailCart\Core\Env;
+
 return (static function (): array {
-    $host = $_ENV['DB_HOST'] ?? $_SERVER['DB_HOST'] ?? '127.0.0.1';
-    $port = $_ENV['DB_PORT'] ?? $_SERVER['DB_PORT'] ?? '3306';
-    $database = $_ENV['DB_DATABASE'] ?? $_SERVER['DB_DATABASE'] ?? 'trailcart';
-    $username = $_ENV['DB_USERNAME'] ?? $_SERVER['DB_USERNAME'] ?? '';
-    $password = $_ENV['DB_PASSWORD'] ?? $_SERVER['DB_PASSWORD'] ?? '';
+    $host = Env::get('DB_HOST', '127.0.0.1') ?? '127.0.0.1';
+    $port = Env::get('DB_PORT', '3306') ?? '3306';
+    $database = Env::get('DB_DATABASE', 'trailcart') ?? 'trailcart';
+    $username = Env::get('DB_USERNAME', '') ?? '';
+    $password = Env::get('DB_PASSWORD', '') ?? '';
 
     return [
         'driver' => 'mysql',
-        'host' => (string) $host,
+        'host' => $host,
         'port' => (int) $port,
-        'database' => (string) $database,
-        'username' => (string) $username,
-        'password' => (string) $password,
+        'database' => $database,
+        'username' => $username,
+        'password' => $password,
         'charset' => 'utf8mb4',
         'collation' => 'utf8mb4_unicode_ci',
         'options' => [

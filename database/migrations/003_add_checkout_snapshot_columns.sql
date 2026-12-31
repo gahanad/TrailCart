@@ -1,8 +1,7 @@
 -- TrailCart Step 5: Checkout Delivery Address & Variant Snapshot Columns
 -- Target Engine: MySQL 8.0+ / InnoDB / utf8mb4
 -- Preserves all existing Step 1 order, payment, and webhook tables.
-
-USE `trailcart`;
+-- Runs against the database selected by the active PDO connection.
 
 ALTER TABLE `orders`
     ADD COLUMN `shipping_name` VARCHAR(120) NULL AFTER `currency`,

@@ -7,6 +7,9 @@
 /vendor/
 composer.phar
 
+# Node build dependencies (compiled CSS in public/assets/css/app.css is kept tracked)
+/node_modules/
+
 # Runtime logs and cache
 /storage/logs/*
 !/storage/logs/.gitkeep

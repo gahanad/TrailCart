@@ -40,7 +40,7 @@ class CsrfMiddleware
                 . '<meta charset="UTF-8">'
                 . '<meta name="viewport" content="width=device-width, initial-scale=1.0">'
                 . '<title>419 Page Expired — TrailCart</title>'
-                . '<script src="https://cdn.tailwindcss.com"></script>'
+                . '<link rel="stylesheet" href="/assets/css/app.css">'
                 . '</head>'
                 . '<body class="min-h-screen bg-[#f5f3ee] text-[#1c1f1d] flex items-center justify-center p-6">'
                 . '<main class="max-w-md w-full bg-white border border-[#ddd7cb] rounded-2xl p-8 text-center shadow-sm">'

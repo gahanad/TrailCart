@@ -9,8 +9,9 @@ if (PHP_SAPI !== 'cli') {
     exit(1);
 }
 
-use Dotenv\Dotenv;
 use TrailCart\Core\Database;
+use TrailCart\Core\Env;
+use TrailCart\Core\ErrorHandler;
 use TrailCart\Repositories\OrderRepository;
 use TrailCart\Repositories\StockReservationRepository;
 use TrailCart\Services\InventoryReservationService;
@@ -18,14 +19,11 @@ use TrailCart\Services\InventoryReservationService;
 $basePath = dirname(__DIR__);
 require $basePath . '/vendor/autoload.php';
 
-if (is_file($basePath . '/.env')) {
-    Dotenv::createImmutable($basePath)->safeLoad();
-} elseif (is_file(dirname($basePath) . '/.env')) {
-    Dotenv::createImmutable(dirname($basePath))->safeLoad();
-}
+Env::load($basePath);
 
 $appConfig = require $basePath . '/config/app.php';
 date_default_timezone_set((string) $appConfig['timezone']);
+ErrorHandler::register(($appConfig['debug'] ?? false) === true, $basePath . '/storage/logs/app.log');
 
 try {
     $dbConfig = require $basePath . '/config/database.php';
