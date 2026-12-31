@@ -22,3 +22,6 @@ composer.phar
 Thumbs.db
 .idea/
 .vscode/
+
+# Generated deployment package (upload separately to hosting)
+deploy/build/

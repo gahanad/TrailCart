@@ -53,7 +53,7 @@ if ($debugMode) {
     error_reporting(E_ALL);
 } else {
     ini_set('display_errors', '0');
-    error_reporting(E_ALL & ~E_DEPRECATED & ~E_STRICT);
+    error_reporting(E_ALL & ~E_DEPRECATED);
 }
 
 ErrorHandler::register($debugMode, $basePath . '/storage/logs/app.log', $basePath . '/public/views/errors/500.php');
